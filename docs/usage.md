@@ -549,7 +549,10 @@ This field reaches yt-dlp's command line, and yt-dlp's own options include *run 
 - **Network**: `--proxy`, `--user-agent`, `--referer`, `--geo-bypass-country`
 - **Throttling, retries and limits**: `--limit-rate`, `--max-filesize`, `--min-filesize`, `--retries`, `--retry-sleep`, `--fragment-retries`, `--socket-timeout`, `--sleep-requests`, `--concurrent-fragments`
 - **Format**: `-f` / `--format`, `--format-sort`, `--merge-output-format`, `--convert-thumbnails`
-- **Sidecar files, metadata and logging**: `--write-info-json`, `--write-description`, `--write-thumbnail`, `--write-subs`, `--embed-metadata`, `--embed-thumbnail`, `--embed-chapters`, `--ignore-errors`, `--force-overwrites`, `--newline`, `--verbose`, and their `--no-` counterparts
+- **Sidecar files and metadata**: `--write-info-json`, `--write-description`, `--write-thumbnail`, `--write-subs`, `--embed-metadata`, `--embed-thumbnail`, `--embed-chapters`, `--ignore-errors`, `--force-overwrites`, `--newline`, and the `--no-` counterpart of each
+- **Logging**: `--verbose` (there is no negative form)
+
+`--write-sub` is accepted too, as yt-dlp's older spelling of `--write-subs`.
 
 Anything outside that list is refused, including an option a future yt-dlp release invents. If you need one that is missing, open an issue and say what for.
 
