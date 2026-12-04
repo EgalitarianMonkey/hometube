@@ -204,10 +204,12 @@ You can customize the following in your `docker-compose.yml`:
 
 ## Security
 
+**HomeTube has no authentication of its own**: anyone who can reach its port can use the app, with your cookies and your disks. Keep it on a network you trust. To reach it from anywhere else, put a reverse proxy that asks for a login in front of it, and publish the container's port on the host only, so that the proxy is the one way in.
+
 ### For production usage
 
 ```bash
-# With basic authentication (to be configured in a reverse proxy)
+# Published on the host only: the authenticating reverse proxy below is the one way in
 docker run -p 127.0.0.1:8501:8501 \
   -v ./downloads:/data/videos \
   -v ./cookies:/config \
@@ -220,6 +222,11 @@ docker run -p 127.0.0.1:8501:8501 \
 server {
     listen 80;
     server_name videos.example.com;
+
+    # HomeTube has no login of its own: ask for one here, and serve this over HTTPS,
+    # since basic auth sends the password with every request
+    auth_basic "HomeTube";
+    auth_basic_user_file /etc/nginx/.htpasswd;
     
     location / {
         proxy_pass http://localhost:8501;
