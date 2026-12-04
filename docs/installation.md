@@ -17,14 +17,14 @@ Docker provides the easiest and most reliable installation method.
 
 ```bash
 # Basic run with ephemeral storage
-docker run -p 8501:8501 ghcr.io/EgalitarianMonkey/hometube:latest
+docker run -p 8501:8501 ghcr.io/egalitarianmonkey/hometube:latest
 
 # Persistent storage (recommended)
 docker run -p 8501:8501 \
   -v ./downloads:/data/videos \
   -v ./cookies:/config \
   --name hometube \
-  ghcr.io/EgalitarianMonkey/hometube:latest
+  ghcr.io/egalitarianmonkey/hometube:latest
 ```
 
 ### Docker Compose Setup
@@ -318,7 +318,7 @@ sudo usermod -aG docker $USER
 lsof -i :8501
 
 # Use different port
-docker run -p 8502:8501 ghcr.io/EgalitarianMonkey/hometube:latest
+docker run -p 8502:8501 ghcr.io/egalitarianmonkey/hometube:latest
 ```
 
 **Downloads not persistent**:
@@ -356,7 +356,7 @@ After installation, verify everything works:
 ### Docker Updates
 ```bash
 # Pull latest image
-docker pull ghcr.io/EgalitarianMonkey/hometube:latest
+docker pull ghcr.io/egalitarianmonkey/hometube:latest
 
 # Recreate container
 docker-compose up -d --force-recreate

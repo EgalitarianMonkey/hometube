@@ -4,7 +4,7 @@ This guide explains how to use the HomeTube Docker image.
 
 ## Available Images
 
-The image is available on GitHub Container Registry, under `ghcr.io/EgalitarianMonkey/hometube`:
+The image is available on GitHub Container Registry, under `ghcr.io/egalitarianmonkey/hometube`:
 
 | Tag | What it points to | Published by |
 |-----|-------------------|--------------|
@@ -21,13 +21,13 @@ The image is available on GitHub Container Registry, under `ghcr.io/EgalitarianM
 
 ```bash
 # Basic usage
-docker run -p 8501:8501 ghcr.io/EgalitarianMonkey/hometube:latest
+docker run -p 8501:8501 ghcr.io/egalitarianmonkey/hometube:latest
 
 # With volumes for download persistence
 docker run -p 8501:8501 \
   -v ./downloads:/data/videos \
   -v ./cookies:/config \
-  ghcr.io/EgalitarianMonkey/hometube:latest
+  ghcr.io/egalitarianmonkey/hometube:latest
 
 # With complete configuration
 docker run -p 8501:8501 \
@@ -35,7 +35,7 @@ docker run -p 8501:8501 \
   -v ./tmp:/data/tmp \
   -v ./cookies:/config \
   -e UI_LANGUAGE=en \
-  ghcr.io/EgalitarianMonkey/hometube:latest
+  ghcr.io/egalitarianmonkey/hometube:latest
 ```
 
 ### With docker-compose
@@ -213,7 +213,7 @@ You can customize the following in your `docker-compose.yml`:
 docker run -p 127.0.0.1:8501:8501 \
   -v ./downloads:/data/videos \
   -v ./cookies:/config \
-  ghcr.io/EgalitarianMonkey/hometube:latest
+  ghcr.io/egalitarianmonkey/hometube:latest
 ```
 
 ### Reverse proxy (nginx)
@@ -253,14 +253,14 @@ docker stop hometube
 docker rm hometube
 
 # Download the new image
-docker pull ghcr.io/EgalitarianMonkey/hometube:latest
+docker pull ghcr.io/egalitarianmonkey/hometube:latest
 
 # Restart with the new image
 docker run -p 8501:8501 \
   -v ./downloads:/data/videos \
   -v ./cookies:/config \
   --name hometube \
-  ghcr.io/EgalitarianMonkey/hometube:latest
+  ghcr.io/egalitarianmonkey/hometube:latest
 ```
 
 ## Troubleshooting

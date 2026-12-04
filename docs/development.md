@@ -502,7 +502,7 @@ _Check CI results for validation before merging._
 
 **Production**:
 - A `v*` tag → versioned Docker images, and `latest`
-- Available at `ghcr.io/EgalitarianMonkey/hometube:X.Y.Z`, `:X.Y`, `:X` and `:latest`
+- Available at `ghcr.io/egalitarianmonkey/hometube:X.Y.Z`, `:X.Y`, `:X` and `:latest`
 - GitHub releases with changelogs and artifacts
 
 ## 🛠️ Development Tools

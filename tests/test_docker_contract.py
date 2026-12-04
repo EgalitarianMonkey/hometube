@@ -140,6 +140,11 @@ COMPOSE_PUBLISHED_PORT = re.compile(r'^\s*-\s*"[^"]*:(\d+)"\s*$', re.MULTILINE)
 # A full image reference with a tag, as a document offers it to a reader.
 IMAGE_REFERENCE = re.compile(r"ghcr\.io/[\w-]+/hometube:([A-Za-z0-9._<>-]+)")
 
+# The registry and repository part of any image reference a document names, with
+# or without a tag: everything up to the first character a repository name
+# cannot contain.
+IMAGE_REPOSITORY = re.compile(r"ghcr\.io/[^\s:@`\"')]+")
+
 # `docker exec -it hometube /bin/bash`, as a document hands it to a reader. The
 # `compose` form is accepted too, and a leading prompt marker is tolerated.
 DOCKER_EXEC_LINE = re.compile(
@@ -684,6 +689,37 @@ def test_every_image_tag_the_documents_offer_is_one_the_workflows_publish():
         "these image tags are offered by a document and produced by no "
         f"workflow: {unpublished} (publishable shapes: "
         f"{[template for template, _ in patterns]})"
+    )
+
+
+def test_every_image_reference_the_documents_offer_is_one_docker_accepts():
+    """A repository name must be lowercase, or Docker refuses the reference.
+
+    Four guides wrote the image as ``ghcr.io/EgalitarianMonkey/hometube``,
+    fifteen times: every ``docker run``, ``docker pull`` and compose ``image:``
+    that ``docker.md``, ``deployment.md`` and ``installation.md`` offered, and
+    the tag list in ``development.md``. Docker answers
+    ``invalid reference format: repository name (EgalitarianMonkey/hometube)
+    must be lowercase`` before it contacts any registry, so each of those
+    commands failed as written. The README had it right all along.
+    """
+    references = {}
+    for path in SCANNED_TEXT_FILES:
+        if not path.is_file():
+            continue
+        origin = path.relative_to(REPO_ROOT).as_posix()
+        for reference in IMAGE_REPOSITORY.findall(path.read_text(encoding="utf-8")):
+            references.setdefault(reference, set()).add(origin)
+
+    assert references, "the scan found no ghcr.io reference in any document"
+    refused = {
+        reference: sorted(origins)
+        for reference, origins in references.items()
+        if reference != reference.lower()
+    }
+    assert not refused, (
+        "Docker refuses these image references, a repository name must be "
+        f"lowercase: {refused}"
     )
 
 
