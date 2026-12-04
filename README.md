@@ -282,6 +282,9 @@ Set `PLAYLIST_KEEP_OLD_VIDEOS=true` (or enable *Keep videos removed from playlis
 
 ## 🚀 Quick Start
 
+> [!IMPORTANT]
+> **HomeTube has no authentication of its own.** Anyone who can open its page can use it, with your cookies and your disk space. Keep it on a network you trust. To reach it from anywhere else, put it behind a reverse proxy that asks for a login (basic auth, Authelia, Authentik…), and never publish its port straight to the internet. See [Security](docs/docker.md#security) in the Docker guide.
+
 ### ⚙️ Essential Configuration
 
 **📋 HomeTube uses environment variables for all configurations**: videos download paths, temporary download folder, authentication, languages, quality profiles, and more.
