@@ -31,7 +31,7 @@ version: '3.8'
 
 services:
   hometube:
-    image: ghcr.io/EgalitarianMonkey/hometube:latest
+    image: ghcr.io/egalitarianmonkey/hometube:latest
     container_name: hometube
     restart: unless-stopped
     ports:
@@ -62,7 +62,7 @@ version: '3.8'
 
 services:
   hometube:
-    image: ghcr.io/EgalitarianMonkey/hometube:latest
+    image: ghcr.io/egalitarianmonkey/hometube:latest
     restart: unless-stopped
     volumes:
       - /data/videos:/data/videos
@@ -167,7 +167,7 @@ docker compose up -d
   "containerDefinitions": [
     {
       "name": "hometube",
-      "image": "ghcr.io/EgalitarianMonkey/hometube:latest",
+      "image": "ghcr.io/egalitarianmonkey/hometube:latest",
       "portMappings": [
         {
           "containerPort": 8501,
