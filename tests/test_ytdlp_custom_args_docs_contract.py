@@ -28,17 +28,27 @@ which options deserve a mention is editorial. So widening the allowlist never
 turns this module red; narrowing it, or promising something that is not in it,
 does.
 
+A document promises in three forms, and the rules below read all three: the
+*list* it names, the ``YTDLP_CUSTOM_ARGS=`` *recipes* it hands a reader for a
+``.env``, and the *worked examples* it prints for the UI field. The third was
+added on 2026-12-05, after the first two passed over a drift of exactly the same
+family they exist for: ``docs/usage.md``'s own "Common Use Cases" — the section
+its "How to Use" steps point at — offered ``--cookies /path/to/cookies.txt``,
+``--username``/``--password`` and ``--max-downloads 5``, **all four refused**,
+while the accepted list 80 lines below stated in plain words that ``--cookies``
+is refused here. The list was right, the recipes were right, and the examples a
+reader actually copies were wrong — which is why naming the accepted set is not
+the same promise as showing it.
+
 Everything is derived from the tree. The documented list is parsed out of
 ``docs/usage.md``'s own bullets, not copied here, so a future edit to either
-side is what the rules compare — and the recipes come from every
-``YTDLP_CUSTOM_ARGS=`` assignment the shipped files carry, which is the form a
-user actually pastes into a ``.env``. ``filter_allowed_ytdlp_args()`` itself
-answers whether an option is accepted; this module never reimplements the
-decision. No network and no external tool, so it runs in CI.
+side is what the rules compare. ``filter_allowed_ytdlp_args()`` itself answers
+whether an option is accepted; this module never reimplements the decision. No
+network and no external tool, so it runs in CI.
 
-Two of the six rules exist only to stop the other four passing on nothing: a
-parser that matched zero options or zero recipes would make every assertion
-above vacuously true.
+Three of the eight rules exist only to stop the other five passing on nothing: a
+parser that matched zero options, zero recipes, or zero examples in a region
+would make every assertion above vacuously true.
 """
 
 import re
@@ -70,6 +80,43 @@ RECIPE_SOURCES = (
 # options as examples, and must not be read as a promise.
 ACCEPTED_SECTION_START = "**🔒 Which arguments are accepted:**"
 ACCEPTED_SECTION_END = "Anything outside that list is refused"
+
+# The worked examples, which are a promise in a second form. Each region is a
+# span of a shipped document that hands a reader a whole value to paste, rather
+# than naming an option in a list:
+#
+#   - usage.md's "Common Use Cases" prints them as fenced lines, which is the
+#     form the UI field takes — and this is where the drift of 05/12 lived:
+#     "Authentication" offered --cookies, --username and --password, and
+#     "Quality Override" offered --max-downloads. All four are refused, and
+#     usage.md's own accepted list says so about --cookies 80 lines below.
+#   - README's "Advanced configurations" prints them as inline code in bullets.
+#
+# Each region declares the *shape* it prints examples in, and only that shape is
+# read. Guessing instead would walk straight into #210's trap — a parser that
+# harvests claims from prose cannot tell an assertion from its negation — and
+# the trap is live in both regions: usage.md's "Authentication" entry names
+# `--cookies`, `--username` and `--password` in backticks precisely to say they
+# are *refused*, and README's region is followed by the paragraph naming
+# `--exec` and `--downloader` the same way. Reading only fenced lines in the one
+# and only bullet spans in the other keeps every negation out of reach, and the
+# end markers keep each region short enough to check by eye.
+FENCED, INLINE = "fenced", "inline"
+
+EXAMPLE_REGIONS = (
+    (
+        USAGE_DOC,
+        "#### 📝 Common Use Cases",
+        "### 🌍 Environment Variables Configuration",
+        FENCED,
+    ),
+    (
+        REPO_ROOT / "README.md",
+        "### 🔧 Advanced configurations",
+        "Custom yt-dlp arguments can be added directly from the UI",
+        INLINE,
+    ),
+)
 
 # A value to pair with an option that needs one. The allowlist decides on the
 # option, never on the value, so any non-flag token does.
@@ -161,6 +208,74 @@ def _documented_recipes() -> list[tuple[str, int, str]]:
     return recipes
 
 
+def _region_lines(
+    path: Path, start_marker: str, end_marker: str
+) -> list[tuple[int, str]]:
+    """The ``(lineno, text)`` pairs of one example region, markers asserted.
+
+    Both markers are required rather than optional. A restructure that renames a
+    heading then fails loudly here, instead of silently reducing the rule below
+    to checking nothing.
+    """
+    lines = path.read_text(encoding="utf-8").splitlines()
+    where = path.relative_to(REPO_ROOT)
+
+    start = next((i for i, line in enumerate(lines) if start_marker in line), None)
+    assert start is not None, (
+        f"{where} no longer carries {start_marker!r}, which opens the worked "
+        "examples of the custom-arguments field. Point this module at the "
+        "section rather than deleting the rule."
+    )
+
+    end = next(
+        (
+            i
+            for i, line in enumerate(lines[start + 1 :], start + 1)
+            if end_marker in line
+        ),
+        None,
+    )
+    assert end is not None, (
+        f"{where} no longer carries {end_marker!r}, which is what closes the "
+        f"worked examples opened by {start_marker!r}."
+    )
+
+    return [(i + 1, lines[i]) for i in range(start + 1, end)]
+
+
+def _documented_examples() -> list[tuple[str, int, str]]:
+    """Every whole value the documents print as an example for the field.
+
+    ``FENCED`` regions are read inside their code fences only, which is the form
+    a reader pastes into the UI field. ``INLINE`` regions are read as inline-code
+    spans in bullets. In both, a candidate counts only if it begins with a dash.
+    """
+    examples: list[tuple[str, int, str]] = []
+
+    for path, start_marker, end_marker, shape in EXAMPLE_REGIONS:
+        where = str(path.relative_to(REPO_ROOT))
+        in_fence = False
+
+        for lineno, line in _region_lines(path, start_marker, end_marker):
+            if line.lstrip().startswith("```"):
+                in_fence = not in_fence
+                continue
+
+            candidates: list[str] = []
+            if shape == FENCED and in_fence:
+                candidates = [line.strip()]
+            elif shape == INLINE and not in_fence:
+                candidates = [code.strip() for code in INLINE_CODE.findall(line)]
+
+            examples.extend(
+                (where, lineno, candidate)
+                for candidate in candidates
+                if candidate.startswith("-")
+            )
+
+    return examples
+
+
 def _refusals(tokens: list[str]) -> list[str]:
     """What ``filter_allowed_ytdlp_args()`` refuses out of ``tokens``."""
     _accepted, refused = filter_allowed_ytdlp_args(tokens)
@@ -169,6 +284,7 @@ def _refusals(tokens: list[str]) -> list[str]:
 
 DOCUMENTED_OPTIONS = sorted(_documented_options())
 DOCUMENTED_RECIPES = _documented_recipes()
+DOCUMENTED_EXAMPLES = _documented_examples()
 
 
 # --- the rules ---------------------------------------------------------------
@@ -214,6 +330,36 @@ def test_every_documented_recipe_is_accepted_whole(
         f"{where}:{lineno} offers YTDLP_CUSTOM_ARGS={recipe!r} and the "
         f"allowlist refuses {refused}. A documented recipe must work as "
         "printed."
+    )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "where,lineno,example",
+    DOCUMENTED_EXAMPLES,
+    ids=[f"{w}:{n}" for w, n, _ in DOCUMENTED_EXAMPLES],
+)
+def test_every_worked_example_is_accepted_whole(
+    where: str, lineno: int, example: str
+) -> None:
+    """An example printed for this field must pass the allowlist entirely.
+
+    The list rule above pins what the guide *names*; this pins what it *shows*,
+    and the two are not the same promise. On 05/12 the guide's own "Common Use
+    Cases" — the section its "How to Use" steps send a reader to — offered
+    ``--cookies /path/to/cookies.txt``, ``--username``/``--password`` and
+    ``--max-downloads 5``, all four refused, while the accepted list 80 lines
+    below said in plain words that ``--cookies`` is refused here. A reader does
+    not read a 150-line page in order; they copy the block with their use case
+    on it.
+    """
+    refused = _refusals(shlex.split(example))
+
+    assert not refused, (
+        f"{where}:{lineno} offers {example!r} as a worked example of the custom "
+        f"arguments field, and the allowlist refuses {refused}. Either add the "
+        "option to app/core.py, or print an example that works — the code is "
+        "what the user hits."
     )
 
 
@@ -283,6 +429,25 @@ def test_the_parser_found_a_documented_list() -> None:
         "list. The bullets' shape changed, and the rules above are now "
         "checking almost nothing."
     )
+
+
+@pytest.mark.unit
+def test_the_parser_found_examples_in_every_region() -> None:
+    """Stop the example rule passing because a region yielded nothing.
+
+    Per region, not in total: the two regions print examples in different
+    shapes, so one of them going quiet — a fence turned into a table, a bullet
+    list turned into prose — would leave the other covering for it and the rule
+    would silently stop checking half of what it claims to.
+    """
+    for path, start_marker, _end, _shape in EXAMPLE_REGIONS:
+        where = str(path.relative_to(REPO_ROOT))
+        found = [e for e in DOCUMENTED_EXAMPLES if e[0] == where]
+        assert found, (
+            f"no worked example was parsed out of {where} under "
+            f"{start_marker!r}. The section's shape changed, and the example "
+            "rule is now checking nothing there."
+        )
 
 
 @pytest.mark.unit
