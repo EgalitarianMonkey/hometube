@@ -448,6 +448,8 @@ For power users who need specific functionality, HomeTube supports custom yt-dlp
 
 #### 📝 Common Use Cases
 
+Every example below is accepted by the allowlist; anything outside it is refused and named in the download log. [The full list of accepted arguments](#-custom-yt-dlp-arguments).
+
 **Network Configuration**:
 ```bash
 --proxy http://your-proxy-server:8080
@@ -467,11 +469,7 @@ For power users who need specific functionality, HomeTube supports custom yt-dlp
 --retry-sleep 5
 ```
 
-**Authentication**:
-```bash
---cookies /path/to/cookies.txt
---username your_username --password your_password
-```
+**Authentication**: not through this field. `--cookies`, `--cookies-from-browser`, `--username` and `--password` are refused here; use the dedicated `YOUTUBE_COOKIES_FILE_PATH` or `COOKIES_FROM_BROWSER` settings instead, described in [Authentication & Private Content](#-authentication--private-content).
 
 **Output Control**:
 ```bash
@@ -483,7 +481,7 @@ For power users who need specific functionality, HomeTube supports custom yt-dlp
 **Quality Override**:
 ```bash
 --format-sort "res:720,fps:30"
---max-downloads 5
+--merge-output-format mkv
 ```
 
 ### 🌍 Environment Variables Configuration
