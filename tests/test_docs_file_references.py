@@ -22,6 +22,13 @@ Nothing connected the two lists, which is the same defect ``#150``, ``#156`` and
 below are deliberately narrow — each requires a file *extension* or a ``.sample``
 counterpart — so that files the reader is told to create (``docker-compose.yml``,
 ``.env``, ``nginx.conf``) do not register as broken promises.
+
+A later addition, and the same defect one level down: a link can name a document
+that exists and a *section of it* that does not. ``MD_LINK`` below throws the
+``#fragment`` away on purpose and nothing else ever read it, so ten
+cross-references pointed at headings no document has — four of them in
+``README.md``, the first page a stranger reads. The anchor and relative-target
+rules at the bottom of this module close that half.
 """
 
 import posixpath
@@ -360,3 +367,235 @@ def test_a_gitignored_script_does_not_count_as_shipped():
         "deploy.sh is no longer gitignored — if it is now shipped, this test and "
         "the deployment guide should both be revisited"
     )
+
+
+# ---------------------------------------------------------------------------
+# Anchors: a link can name a document that exists and a section that does not.
+# ---------------------------------------------------------------------------
+
+# `[text](other.md#section)` or `[text](#section)` — the target may be empty,
+# which is the same-document form. Scheme-qualified URLs are excluded: an
+# anchor on github.com is not this repository's claim to keep.
+ANCHOR_LINK = re.compile(r"\[[^\]]*\]\((?!\w+:)([^)\s#]*)#([^)\s]+)\)")
+
+# Any relative link target, whatever its extension, `#fragment` included so it
+# can be split off. The `.md`-only rule above is kept as it is — this one is
+# what catches `../app/tmp_files.py` (one `..` short, so it resolved to
+# `docs/app/...`) and `../../actions/workflows/ci.yml` (no such directory).
+RELATIVE_LINK = re.compile(r"\[[^\]]*\]\((?!\w+:|#)([^)\s]+)\)")
+
+# `<a id="x">` / `<a name="x">`: an anchor a document declares by hand rather
+# than through a heading. None exists today; the rule reads them so that adding
+# one does not turn a working link red.
+HTML_ANCHOR = re.compile(r"<a\s[^>]*(?:id|name)=[\"']([^\"']+)[\"']", re.IGNORECASE)
+
+# Everything github-slugger strips out of a heading before slugging it:
+# punctuation, symbols and emoji — i.e. whatever is not a word character, a
+# hyphen or whitespace. `\w` is Unicode-aware here, so accented letters stay.
+NOT_IN_SLUG = re.compile(r"[^\w\s-]", re.UNICODE)
+
+# The inline markup a heading renders away: images, links (the text survives),
+# code spans, bold/italic/strikethrough, and raw HTML tags.
+INLINE_IMAGE = re.compile(r"!\[([^\]]*)\]\([^)]*\)")
+INLINE_LINK = re.compile(r"\[([^\]]*)\]\([^)]*\)")
+INLINE_EMPHASIS = re.compile(r"\*\*|__|\*|~~")
+HTML_TAG = re.compile(r"<[^>]+>")
+
+HEADING = re.compile(r"(#{1,6})\s+(.*)")
+
+
+def rendered_lines():
+    """(file, lineno, line) for every doc line a reader can actually click.
+
+    Fenced blocks are skipped because a link inside one is printed, not
+    rendered; HTML comments are skipped for the same reason, and that exclusion
+    is load-bearing rather than theoretical — `README.md` carries a commented-out
+    `![Application Demo](./docs/images/options_ui_demo.gif)` for an image the
+    repository does not ship, which is not a broken promise to anyone because
+    nothing renders it.
+    """
+    for path in doc_sources():
+        in_fence = False
+        in_comment = False
+        for lineno, raw in enumerate(
+            path.read_text(encoding="utf-8").splitlines(), start=1
+        ):
+            if raw.lstrip().startswith("```"):
+                in_fence = not in_fence
+                continue
+            if in_fence:
+                continue
+            line = raw
+            if in_comment:
+                if "-->" not in line:
+                    continue
+                line = line.split("-->", 1)[1]
+                in_comment = False
+            while "<!--" in line:
+                before, rest = line.split("<!--", 1)
+                if "-->" in rest:
+                    line = before + rest.split("-->", 1)[1]
+                else:
+                    line = before
+                    in_comment = True
+                    break
+            if line.strip():
+                yield path.relative_to(REPO_ROOT), lineno, line
+
+
+def slugify(heading_text):
+    """GitHub's heading anchor for `heading_text`.
+
+    `github-slugger`, which is what GitHub runs: render the inline markup away,
+    lowercase, drop everything that is not a word character / hyphen /
+    whitespace, then turn each remaining whitespace character into a hyphen.
+    Two consequences this repository's headings hit constantly, and that every
+    hand-written anchor here got wrong at least once:
+
+    * a leading emoji leaves the space behind it, so `## 🚨 Troubleshooting`
+      is `#-troubleshooting` and not `#troubleshooting`;
+    * `&` is dropped but the spaces around it are not, so
+      `## 🏆 Quality System & Download Strategies` is
+      `#-quality-system--download-strategies`, with two hyphens.
+    """
+    text = INLINE_IMAGE.sub(r"\1", heading_text)
+    text = INLINE_LINK.sub(r"\1", text)
+    text = HTML_TAG.sub("", text)
+    text = text.replace("`", "")
+    text = INLINE_EMPHASIS.sub("", text)
+    return re.sub(r"\s", "-", NOT_IN_SLUG.sub("", text.strip().lower()))
+
+
+def anchors_of(path):
+    """Every fragment a reader can reach inside `path`.
+
+    Duplicate headings get GitHub's `-1`, `-2` suffixes — `docs/installation.md`
+    genuinely has two `### Prerequisites`, so `#prerequisites-1` is a real
+    target and dropping the suffixes would make it look dead.
+    """
+    seen, found = {}, set()
+    in_fence = False
+    for raw in path.read_text(encoding="utf-8").splitlines():
+        if raw.lstrip().startswith("```"):
+            in_fence = not in_fence
+            continue
+        if in_fence:
+            continue  # `# comment` in a shell example is not a heading
+        found.update(HTML_ANCHOR.findall(raw))
+        match = HEADING.match(raw)
+        if not match:
+            continue
+        base = slugify(match.group(2))
+        if not base:
+            continue
+        count = seen.get(base, 0)
+        seen[base] = count + 1
+        found.add(base if count == 0 else f"{base}-{count}")
+    return found
+
+
+def anchor_references():
+    """(file, lineno, target doc, fragment, as written) for every in-repo anchor.
+
+    A target outside the tree is left to `test_every_relative_link_target_...`
+    below: reporting it twice would say the link is broken for two reasons when
+    the reader only needs the first.
+    """
+    tracked = tracked_files()
+    for path, lineno, line in rendered_lines():
+        for match in ANCHOR_LINK.finditer(line):
+            target, fragment = match.group(1), match.group(2)
+            shown = f"[...]({target}#{fragment})"
+            if not target:
+                yield path, lineno, path, fragment, shown
+                continue
+            if not target.endswith(".md"):
+                continue  # `file.py#L44` is a line number, not a heading
+            resolved = posixpath.normpath((path.parent / target).as_posix())
+            if resolved in tracked:
+                yield path, lineno, Path(resolved), fragment, shown
+
+
+def test_every_in_repo_anchor_resolves():
+    """`README.md` sent four of its "learn more" links to sections that are gone.
+
+    The usage guide was reorganised and the README was not: `#-sponsorblock-
+    integration` lost its `(YouTube)`, `## 🏆 Quality Profiles & Download Modes`
+    became `## 🏆 Quality System & Download Strategies`, and `## 📺 Basic Video
+    Download` was absorbed into `## 🎯 Getting Started`. A dead fragment is the
+    quietest failure in this whole module's family: GitHub renders the link
+    normally, answers 200, and drops the reader at the top of the right page —
+    so it never looks broken, it just silently stops answering the question the
+    link text asked.
+    """
+    cache = {}
+    broken = []
+    for path, lineno, doc, fragment, shown in anchor_references():
+        key = doc.as_posix()
+        if key not in cache:
+            cache[key] = anchors_of(REPO_ROOT / doc)
+        if fragment not in cache[key]:
+            broken.append((path, lineno, f"{shown} → no `#{fragment}` in {key}"))
+    assert not broken, (
+        "the docs link to sections that no document has:\n"
+        + report(broken)
+        + "\n(GitHub answers 200 and lands the reader at the top of the page, "
+        "so this never reads as a broken link)"
+    )
+
+
+def test_every_relative_link_target_is_in_the_repository():
+    """`docs/architecture/` counted its `../` wrong, and `docs/README.md` hid it.
+
+    Three links in `generic-file-naming.md` were one `..` short — from
+    `docs/architecture/`, `../app/tmp_files.py` is `docs/app/tmp_files.py` — and
+    `../README.md` resolved to `docs/README.md`, a file that does exist, which is
+    exactly why the `.md`-only rule above passed it for a year. Widening the rule
+    to every extension is what makes the depth mistake visible.
+    """
+    tracked = tracked_files()
+    directories = {posixpath.dirname(name) for name in tracked} - {""}
+    broken = []
+    for path, lineno, line in rendered_lines():
+        for match in RELATIVE_LINK.finditer(line):
+            target = match.group(1).split("#")[0]
+            if not target:
+                continue
+            resolved = posixpath.normpath((path.parent / target).as_posix())
+            if resolved in tracked or resolved.rstrip("/") in directories:
+                continue
+            broken.append((path, lineno, f"[...]({target}) → {resolved}"))
+    assert not broken, (
+        "the docs link to paths that are in no clone:\n"
+        + report(broken)
+        + "\n(a relative link one `..` short can still resolve to a real file, "
+        "which is how these survived the `.md`-only rule above)"
+    )
+
+
+def test_the_anchor_parser_actually_finds_something():
+    """Guard the two guards above: parsers that match nothing would both pass.
+
+    The three slug forms are asserted by name because each is a rule the
+    hand-written anchors in this repository got wrong at least once: the
+    leading hyphen an emoji leaves behind, the doubled hyphen `&` leaves
+    behind, and the `-1` suffix a duplicated heading gets.
+    """
+    assert any(True for _ in rendered_lines()), "the rendered-line parser found nothing"
+
+    seen = list(anchor_references())
+    assert len(seen) >= 10, f"the anchor parser found only {len(seen)} anchors"
+
+    usage = anchors_of(REPO_ROOT / "docs" / "usage.md")
+    assert "-sponsorblock-integration-youtube" in usage, "emoji + parenthesis slug"
+    assert "-quality-system--download-strategies" in usage, "`&` leaves two hyphens"
+    assert "-getting-started" in usage, "leading emoji leaves a leading hyphen"
+
+    installation = anchors_of(REPO_ROOT / "docs" / "installation.md")
+    assert "prerequisites-1" in installation, "a duplicated heading keeps its suffix"
+
+    # The exclusions are load-bearing, so they are asserted rather than trusted.
+    commented = [
+        line for _, _, line in rendered_lines() if "options_ui_demo.gif" in line
+    ]
+    assert not commented, "the HTML-comment exclusion stopped working"
