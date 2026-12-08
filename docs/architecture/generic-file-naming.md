@@ -285,9 +285,9 @@ shutil.move(source, final_path)
 ## Related Documentation
 
 - [Intelligent URL Caching](./intelligent-caching.md) - How url_info.json caching works
-- [Unique Folder Naming](../README.md#unique-video-folders) - How video IDs are extracted
-- [File System Utils](../app/file_system_utils.py) - Filesystem operations
-- [Temporary Files Utils](../app/tmp_files.py) - Generic naming functions
+- [URL Utils](../../app/url_utils.py) - How video IDs are extracted
+- [File System Utils](../../app/file_system_utils.py) - Filesystem operations
+- [Temporary Files Utils](../../app/tmp_files.py) - Generic naming functions
 
 ## Testing
 

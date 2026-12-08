@@ -127,7 +127,7 @@ A simple friendly solution for easily integrating preferred videos from Youtube 
 - ✅ **Community-driven**: Powered by SponsorBlock's crowd-sourced database
 - ✅ **Zero configuration**: Works out of the box for YouTube videos
 
-[Learn more about SponsorBlock features](docs/usage.md#-sponsorblock-integration).
+[Learn more about SponsorBlock features](docs/usage.md#-sponsorblock-integration-youtube).
 
 ### 🍪 Cookies Authentication (Highly Recommended)
 
@@ -165,7 +165,7 @@ Transform your downloads with **powerful built-in video processing tools**:
 - **🎵 Audio Extraction**: Extract audio-only versions in high quality
 - **📱 Mobile Optimization**: Optimize videos for mobile devices
 
-[Explore all processing options](docs/usage.md#-video-processing).
+[Explore all processing options](docs/usage.md#-video-cutting--editing).
 
 ### 🔧 Advanced configurations
 
@@ -208,7 +208,7 @@ HomeTube uses **intelligent quality detection** that analyzes each video and aut
 - ✅ Fast downloads with minimal retries (max 2 attempts)
 - ✅ Supports all modern codecs: AV1, VP9, H.264, Opus, AAC
 
-👉 [Full details on quality detection & strategies](docs/usage.md#-quality-profiles--download-modes)
+👉 [Full details on quality detection & strategies](docs/usage.md#-quality-system--download-strategies)
 
 ### 🎯 Smart Download Management
 
@@ -218,7 +218,7 @@ HomeTube uses **intelligent quality detection** that analyzes each video and aut
 - **⚡ Resume Support**: Interrupted downloads automatically resume
 - **💾 Storage Optimization**: Duplicate detection and space management
 
-[Learn more about download features](docs/usage.md#-basic-video-download).
+[Learn more about download features](docs/usage.md#-getting-started).
 
 ### 📋 Intelligent Playlist Management
 

@@ -377,7 +377,7 @@ make dev-setup  # or pip install -r requirements/requirements-dev.txt
 
 If you encounter issues:
 
-1. Check the [troubleshooting section](#troubleshooting) above
+1. Check the [troubleshooting section](#-troubleshooting) above
 2. Review the [Usage Guide](usage.md) for feature-specific help
 3. Check [GitHub Issues](https://github.com/EgalitarianMonkey/hometube/issues)
 4. Create a new issue with:

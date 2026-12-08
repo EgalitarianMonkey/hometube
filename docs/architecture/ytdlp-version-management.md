@@ -239,8 +239,8 @@ docker inspect hometube:latest --format '{{index .Config.Labels "io.hometube.ytd
 ### GitHub Actions
 
 View workflow runs:
-- [Refresh yt-dlp Workflow](../../actions/workflows/refresh-ytdlp.yml)
-- [Build Image Workflow](../../actions/workflows/build-image.yml)
+- [Refresh yt-dlp Workflow](https://github.com/EgalitarianMonkey/hometube/actions/workflows/refresh-ytdlp.yml)
+- [Build Image Workflow](https://github.com/EgalitarianMonkey/hometube/actions/workflows/build-image.yml)
 
 Check workflow summaries for version reports.
 
