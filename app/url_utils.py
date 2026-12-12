@@ -300,8 +300,16 @@ def build_url_info(
                 safe_push_log(f"⚠️ {client_name} returned invalid JSON, trying next...")
                 continue
 
-    # If all clients failed, fall back to old behavior with enhanced retry
-    if result is None or result.returncode != 0 or info is None:
+    # If all clients failed, fall back to old behavior with enhanced retry.
+    #
+    # `info is None` is the whole question, and the loop above is what makes it
+    # so: `info` is set only for a client whose output parsed, and the loop
+    # breaks there. Everything in this branch is a *second* fetch of the same
+    # URL, so it has to stay inside it. When the fetch sat outside, a successful
+    # analysis was re-fetched and then overwritten by the duplicate's result —
+    # so a transient block on that second request became a bot-detection error
+    # for an analysis that had already succeeded.
+    if info is None:
         safe_push_log(
             "⚠️ All YouTube clients failed, trying with cookies + enhancements..."
         )
@@ -313,114 +321,114 @@ def build_url_info(
             clean_url,
         ]
 
-    try:
-        result = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
-    except subprocess.TimeoutExpired:
-        return {
-            "error": "Request timed out (max 30 seconds). Try again or check your connection."
-        }
+        try:
+            result = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
+        except subprocess.TimeoutExpired:
+            return {
+                "error": "Request timed out (max 30 seconds). Try again or check your connection."
+            }
 
-    if result.returncode != 0:
-        # Check if error is authentication-related (age restriction, bot detection, etc.)
-        error_msg = result.stderr if result.stderr else ""
-        needs_auth = any(
-            [
-                "Sign in to confirm" in error_msg,
-                "confirm your age" in error_msg,
-                "age" in error_msg.lower() and "restricted" in error_msg.lower(),
-                "inappropriate for some users" in error_msg,
-                "requires authentication" in error_msg,
-                "login required" in error_msg,
-            ]
-        )
+        if result.returncode != 0:
+            # Check if error is authentication-related (age restriction, bot detection, etc.)
+            error_msg = result.stderr if result.stderr else ""
+            needs_auth = any(
+                [
+                    "Sign in to confirm" in error_msg,
+                    "confirm your age" in error_msg,
+                    "age" in error_msg.lower() and "restricted" in error_msg.lower(),
+                    "inappropriate for some users" in error_msg,
+                    "requires authentication" in error_msg,
+                    "login required" in error_msg,
+                ]
+            )
 
-        # If first attempt failed and we have cookies available, try with cookies
-        if needs_auth and cookies_params:
-            safe_push_log("🔐 Authentication required, retrying with cookies...")
-            cmd_with_auth = [
-                "yt-dlp",
-                "-J",
-                "--skip-download",
-                "--flat-playlist",
-                "--user-agent",
-                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-                "--extractor-retries",
-                "3",
-                "--no-cache-dir",
-                *cookies_params,
-                clean_url,
-            ]
+            # If first attempt failed and we have cookies available, try with cookies
+            if needs_auth and cookies_params:
+                safe_push_log("🔐 Authentication required, retrying with cookies...")
+                cmd_with_auth = [
+                    "yt-dlp",
+                    "-J",
+                    "--skip-download",
+                    "--flat-playlist",
+                    "--user-agent",
+                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+                    "--extractor-retries",
+                    "3",
+                    "--no-cache-dir",
+                    *cookies_params,
+                    clean_url,
+                ]
 
-            try:
-                result = subprocess.run(
-                    cmd_with_auth, capture_output=True, text=True, timeout=45
-                )
-
-                if result.returncode == 0:
-                    safe_push_log("✅ Authentication successful with cookies")
-                    # Continue to JSON parsing below
-                else:
-                    error_msg = (
-                        result.stderr[:400] if result.stderr else "Unknown error"
+                try:
+                    result = subprocess.run(
+                        cmd_with_auth, capture_output=True, text=True, timeout=45
                     )
-            except subprocess.TimeoutExpired:
-                return {
-                    "error": "Request timed out (max 45 seconds). Try again or check your connection."
-                }
 
-        # If still failing or no cookies available, try enhanced retry without auth
-        if result.returncode != 0:
-            safe_push_log("⚠️ Retrying with enhanced options...")
-            cmd_retry = [
-                "yt-dlp",
-                "-J",
-                "--skip-download",
-                "--flat-playlist",
-                "--user-agent",
-                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-                "--extractor-retries",
-                "3",
-                "--no-cache-dir",
-            ]
-            # Only add cookies if we haven't tried them yet
-            if not needs_auth and cookies_params:
-                cmd_retry.extend(cookies_params)
+                    if result.returncode == 0:
+                        safe_push_log("✅ Authentication successful with cookies")
+                        # Continue to JSON parsing below
+                    else:
+                        error_msg = (
+                            result.stderr[:400] if result.stderr else "Unknown error"
+                        )
+                except subprocess.TimeoutExpired:
+                    return {
+                        "error": "Request timed out (max 45 seconds). Try again or check your connection."
+                    }
 
-            cmd_retry.append(clean_url)
+            # If still failing or no cookies available, try enhanced retry without auth
+            if result.returncode != 0:
+                safe_push_log("⚠️ Retrying with enhanced options...")
+                cmd_retry = [
+                    "yt-dlp",
+                    "-J",
+                    "--skip-download",
+                    "--flat-playlist",
+                    "--user-agent",
+                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+                    "--extractor-retries",
+                    "3",
+                    "--no-cache-dir",
+                ]
+                # Only add cookies if we haven't tried them yet
+                if not needs_auth and cookies_params:
+                    cmd_retry.extend(cookies_params)
 
-            try:
-                result = subprocess.run(
-                    cmd_retry, capture_output=True, text=True, timeout=45
-                )
-            except subprocess.TimeoutExpired:
-                return {
-                    "error": "Request timed out (max 45 seconds). Try again or check your connection."
-                }
+                cmd_retry.append(clean_url)
 
-        if result.returncode != 0:
-            error_msg = result.stderr[:400] if result.stderr else "Unknown error"
+                try:
+                    result = subprocess.run(
+                        cmd_retry, capture_output=True, text=True, timeout=45
+                    )
+                except subprocess.TimeoutExpired:
+                    return {
+                        "error": "Request timed out (max 45 seconds). Try again or check your connection."
+                    }
 
-            # Check for bot detection error
-            if "Sign in to confirm you're not a bot" in error_msg:
-                return _build_bot_detection_error(
-                    youtube_cookies_file_path, cookies_from_browser
-                )
+            if result.returncode != 0:
+                error_msg = result.stderr[:400] if result.stderr else "Unknown error"
 
-            # Check for age restriction error
-            elif "confirm your age" in error_msg or (
-                "age" in error_msg.lower() and "restricted" in error_msg.lower()
-            ):
-                return _build_age_restriction_error(
-                    youtube_cookies_file_path, cookies_from_browser
-                )
+                # Check for bot detection error
+                if "Sign in to confirm you're not a bot" in error_msg:
+                    return _build_bot_detection_error(
+                        youtube_cookies_file_path, cookies_from_browser
+                    )
 
-            return {"error": f"yt-dlp failed: {error_msg}"}
+                # Check for age restriction error
+                elif "confirm your age" in error_msg or (
+                    "age" in error_msg.lower() and "restricted" in error_msg.lower()
+                ):
+                    return _build_age_restriction_error(
+                        youtube_cookies_file_path, cookies_from_browser
+                    )
 
-    # Parse JSON output
-    try:
-        info = json.loads(result.stdout)
-    except json.JSONDecodeError as e:
-        return {"error": f"Failed to parse JSON: {str(e)}"}
+                return {"error": f"yt-dlp failed: {error_msg}"}
+
+        # Parse JSON output
+        try:
+            info = json.loads(result.stdout)
+        except json.JSONDecodeError as e:
+            return {"error": f"Failed to parse JSON: {str(e)}"}
 
     # === INTEGRITY CHECK WITH SMART RETRY ===
     # Check if we got premium formats (AV1/VP9) for videos (not playlists)
