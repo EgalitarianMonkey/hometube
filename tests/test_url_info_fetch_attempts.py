@@ -180,6 +180,35 @@ def test_a_client_whose_output_does_not_parse_still_falls_through(tmp_path):
     )
 
 
+def test_a_client_whose_output_does_not_parse_is_not_recorded_as_the_one_that_worked(
+    tmp_path,
+):
+    """The other half of the same promise. `successful_client` is assigned
+    *after* the parse for a reason: a client that answered garbage must not be
+    the one the download then prefers.
+
+    The expected value is the function's own initial sentinel, and here it says
+    what it means rather than by accident — `default` is the client that carries
+    no `--extractor-args` at all, which is exactly what the fallback fetch runs.
+    """
+    garbage = MagicMock()
+    garbage.returncode = 0
+    garbage.stdout = "not json at all"
+    garbage.stderr = ""
+
+    def responses(index, cmd):
+        return ok(PREMIUM_VIDEO) if index > len(YOUTUBE_CLIENT_FALLBACKS) else garbage
+
+    _, side_effect = recorder(responses)
+
+    info = analyse(tmp_path, side_effect)
+
+    assert info["_hometube_successful_client"] == "default", (
+        "the client recorded for the download is one whose output never "
+        f"parsed: {info['_hometube_successful_client']}"
+    )
+
+
 def test_an_empty_client_list_still_fetches_once(tmp_path):
     """Nothing in the loop runs, so `info` is None and the fallback is the only
     fetch. This is also the shape that would raise `UnboundLocalError` if the
