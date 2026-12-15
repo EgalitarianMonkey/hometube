@@ -255,3 +255,33 @@ def test_an_untouched_section_stays_quiet(monkeypatch):
     calculate_sponsor_overlap(300, 360, [seg(400, 460)])
 
     assert lines == []
+
+
+@pytest.mark.parametrize(
+    "segments,duration",
+    [
+        ([seg(0, 60)], 60),
+        ([seg(310, 330)], 40),
+        ([seg(0, 15, "intro"), seg(310, 330)], 40),
+        ([seg(280, 320)], 40),
+    ],
+    ids=["before", "inside", "intro+inside", "straddling"],
+)
+def test_the_reported_duration_is_the_one_the_user_will_get(
+    monkeypatch, segments, duration
+):
+    """The log's closing line must measure between the two *mapped* bounds.
+
+    Measuring from the unadjusted start was how the shift stayed invisible even
+    once it was computed: for a pure displacement it reports 0s of useful
+    content for a cut that is a full minute long.
+    """
+    lines = []
+    monkeypatch.setattr("app.sponsors_utils.push_log", lines.append)
+
+    _, start, end = calculate_sponsor_overlap(300, 360, segments)
+
+    assert end - start == duration
+    assert any(
+        f"{duration}s" in line for line in lines
+    ), f"expected the log to state {duration}s of content, got: {lines}"
