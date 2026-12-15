@@ -224,3 +224,34 @@ def test_the_cut_never_starts_before_the_file_does(segments):
 
     assert start >= 0
     assert end >= start
+
+
+# === THE MOVE IS REPORTED, NOT SILENT ===
+
+
+def test_a_shift_with_no_overlap_is_still_reported(monkeypatch):
+    """Half of the defect was that this case logged nothing at all.
+
+    The old gate was "a segment overlaps the section", so the one case where the
+    section moved without shrinking produced no line in the download log -- the
+    user had no way to know the cut had been displaced.
+    """
+    lines = []
+    monkeypatch.setattr("app.sponsors_utils.push_log", lines.append)
+
+    calculate_sponsor_overlap(300, 360, [seg(0, 60)])
+
+    assert lines, "a section that moved must say so"
+    assert any(
+        "240" in line or "04:00" in line for line in lines
+    ), f"the new start must appear in the log, got: {lines}"
+
+
+def test_an_untouched_section_stays_quiet(monkeypatch):
+    """The other direction: nothing moved, nothing to say."""
+    lines = []
+    monkeypatch.setattr("app.sponsors_utils.push_log", lines.append)
+
+    calculate_sponsor_overlap(300, 360, [seg(400, 460)])
+
+    assert lines == []
