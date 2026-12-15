@@ -154,6 +154,22 @@ def test_disjoint_segments_stay_separate_and_sorted():
     ]
 
 
+def test_a_nested_segment_does_not_shrink_the_span_around_it():
+    """A `selfpromo` submitted inside a longer `sponsor` is a real SponsorBlock
+    shape, and merging has to keep the outer span's start: the union of
+    0 -> 100 and 50 -> 60 is 0 -> 100, not 50 -> 100."""
+    assert merge_sponsor_spans([seg(0, 100), seg(50, 60, "selfpromo")]) == [
+        (0.0, 100.0)
+    ]
+
+    removed, start, end = calculate_sponsor_overlap(
+        300, 360, [seg(0, 100), seg(50, 60)]
+    )
+
+    assert (start, end) == (200, 260), "100s removed before the section, not 50s"
+    assert removed == 0
+
+
 def test_malformed_segments_are_skipped_rather_than_raising():
     """The API's own parser is lenient, so this one must be too."""
     segments = [
@@ -164,6 +180,28 @@ def test_malformed_segments_are_skipped_rather_than_raising():
     ]
 
     assert merge_sponsor_spans(segments) == [(10.0, 20.0)]
+
+
+def test_a_section_survives_segments_it_cannot_read():
+    """The whole function, not just the parser: a malformed entry alongside a
+    readable one must still produce a mapped section instead of an exception.
+
+    The per-segment log loop reads `start` and `end` a second time, so a guard
+    in merge_sponsor_spans() alone does not cover this path.
+    """
+    segments = [
+        {"category": "sponsor"},
+        {"start": "nope", "end": 10, "category": "sponsor"},
+        seg(0, 60),
+    ]
+
+    assert calculate_sponsor_overlap(300, 360, segments) == (0, 240, 300)
+
+
+def test_a_section_survives_segments_that_are_all_unreadable():
+    segments = [{"category": "sponsor"}, {"start": None, "end": None}]
+
+    assert calculate_sponsor_overlap(300, 360, segments) == (0, 300, 360)
 
 
 # === THE MAPPING ITSELF ===

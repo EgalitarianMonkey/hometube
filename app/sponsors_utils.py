@@ -311,10 +311,18 @@ def calculate_sponsor_overlap(
     adjusted_start = start_sec - removed_before_start
     adjusted_end = end_sec - removed_before_end
 
+    # Per-segment detail for the log. This walks the raw segments rather than the
+    # merged spans so the user still sees each category by name, and it skips
+    # what it cannot read for the same reason merge_sponsor_spans() does -- the
+    # API's own parser is lenient, so a malformed entry must not take the
+    # download down.
     overlapping_segments = []
     for segment in sponsor_segments:
-        overlap_start = max(start_sec, float(segment["start"]))
-        overlap_end = min(end_sec, float(segment["end"]))
+        try:
+            overlap_start = max(start_sec, float(segment["start"]))
+            overlap_end = min(end_sec, float(segment["end"]))
+        except (KeyError, TypeError, ValueError):
+            continue
         if overlap_start < overlap_end:
             overlapping_segments.append(
                 {
