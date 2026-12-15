@@ -4387,9 +4387,12 @@ if submitted:
 
     # === Section Decision with intelligent SponsorBlock analysis ===
     # Variables for SponsorBlock adjustment
+    original_start_sec = start_sec
     original_end_sec = end_sec
     sponsor_time_removed = 0
+    adjusted_start_sec = start_sec
     adjusted_end_sec = end_sec
+    section_was_adjusted = False
 
     # If we have both sections AND SponsorBlock Remove, analyze segments
     remove_cats, _ = get_sponsorblock_config(sb_choice)
@@ -4398,39 +4401,60 @@ if submitted:
         sponsor_segments = get_sponsorblock_segments(
             clean_url, cookies_part, remove_cats
         )
-        sponsor_time_removed, adjusted_end_sec = calculate_sponsor_overlap(
-            start_sec, end_sec, sponsor_segments
+        sponsor_time_removed, adjusted_start_sec, adjusted_end_sec = (
+            calculate_sponsor_overlap(start_sec, end_sec, sponsor_segments)
         )
 
-        if sponsor_time_removed > 0:
+        # Both bounds can move: the end because sponsor time inside the section
+        # is gone, the start because sponsor time removed *before* it pulled the
+        # rest of the video earlier. Testing `sponsor_time_removed > 0` alone
+        # missed the second case entirely -- it is zero exactly when nothing
+        # overlaps the section, which is the shift-only case.
+        section_was_adjusted = (
+            sponsor_time_removed > 0 or adjusted_start_sec != original_start_sec
+        )
+
+        if section_was_adjusted:
             push_log(t("log_adjusted_section"))
             push_log(
                 t(
                     "log_section_requested",
-                    start=fmt_hhmmss(start_sec),
+                    start=fmt_hhmmss(original_start_sec),
                     end=fmt_hhmmss(original_end_sec),
-                    duration=original_end_sec - start_sec,
+                    duration=original_end_sec - original_start_sec,
                 )
             )
             push_log(
                 t(
                     "log_section_final",
-                    start=fmt_hhmmss(start_sec),
+                    start=fmt_hhmmss(adjusted_start_sec),
                     end=fmt_hhmmss(adjusted_end_sec),
-                    duration=adjusted_end_sec - start_sec,
+                    duration=adjusted_end_sec - adjusted_start_sec,
                 )
             )
-            push_log(t("log_content_obtained", duration=adjusted_end_sec - start_sec))
-            end_sec = adjusted_end_sec  # Use adjusted end for the rest
+            push_log(
+                t(
+                    "log_content_obtained",
+                    duration=adjusted_end_sec - adjusted_start_sec,
+                )
+            )
+            # Use the shortened video's coordinates for the rest
+            start_sec = adjusted_start_sec
+            end_sec = adjusted_end_sec
 
     # New simplified logic with intelligent SponsorBlock adjustment:
     # - Always download the complete video (with SponsorBlock if requested)
     # - If sections requested, analyze SponsorBlock and adjust automatically
     # - Cut with ffmpeg afterwards with the right coordinates
     if do_cut:
-        if sponsor_time_removed > 0:
+        if section_was_adjusted:
             push_log(t("log_scenario_adjusted"))
-            push_log(t("log_final_content_info", duration=adjusted_end_sec - start_sec))
+            push_log(
+                t(
+                    "log_final_content_info",
+                    duration=adjusted_end_sec - adjusted_start_sec,
+                )
+            )
         elif subs_selected:
             push_log(t("log_scenario_mp4_cutting"))
         else:
