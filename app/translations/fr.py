@@ -228,6 +228,7 @@ Mets à jour le fichier de cookies où essaye l'option **cookies dans navigateur
     "log_sponsorblock_error": "[warn] Erreur lors de la récupération SponsorBlock: {error}",
     "log_sponsorblock_no_data": "[INFO] Aucun segment SponsorBlock disponible pour cette vidéo",
     "log_total_sponsor_time": "[INFO] Temps total de sponsors supprimé: {time}s",
+    "log_sponsor_shift_before_section": "[INFO] {removed}s supprimés avant la section: découper à partir de {adjusted_start} (au lieu de {original_start})",
     "log_adjusted_section": "[INFO] 🎯 Section ajustée pour vidéo raccourcie (après suppression SponsorBlock):",
     # === ENHANCED STATUS MESSAGES ===
     "status_downloading_with_details": "📥 Téléchargement: {speed} | ETA: {eta} | Taille: {size}",

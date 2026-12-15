@@ -247,6 +247,7 @@ Update your file cookies or try using **browser cookies** instead of file cookie
     "log_sponsorblock_error": "[warn] Error retrieving SponsorBlock data: {error}",
     "log_sponsorblock_no_data": "[INFO] No SponsorBlock segments available for this video",
     "log_total_sponsor_time": "[INFO] Total sponsor time removed: {time}s",
+    "log_sponsor_shift_before_section": "[INFO] {removed}s removed before the section: cut from {adjusted_start} (instead of {original_start})",
     "log_adjusted_section": "[INFO] 🎯 Section adjusted for shortened video (after SponsorBlock removal):",
     "log_cut_until": "[INFO] In the shortened video, cut until: {adjusted_end} (instead of {original_end})",
     "log_format_forced_mp4": "[INFO] Format forced to MP4 for sections + subtitles",
