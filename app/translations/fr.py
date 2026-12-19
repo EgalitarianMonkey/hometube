@@ -212,6 +212,7 @@ Mets à jour le fichier de cookies où essaye l'option **cookies dans navigateur
     "log_keyframes_count": "[INFO] {count} keyframes trouvées",
     "log_keyframes_error": "[ERROR] Erreur lors de l'extraction des keyframes: {error}",
     "log_keyframes_failed": "[warn] Impossible d'extraire les keyframes: {error}",
+    "log_keyframes_collapsed": "[WARN] Section demandée plus courte que l'intervalle entre keyframes (les deux bornes sont tombées sur {keyframe:.6f}s), découpe élargie à {start:.6f}s → {end:.6f}s",
     "log_keyframes_selected": "[INFO] Keyframes sélectionnées: {start:.6f}s → {end:.6f}s",
     "log_keyframes_offset": "[INFO] Décalage: début {start_offset:.1f}s, fin {end_offset:.1f}s",
     "log_keyframes_fallback": "[WARN] Extraction keyframes échouée, utilisation des timestamps exacts",

@@ -214,6 +214,7 @@ Update your file cookies or try using **browser cookies** instead of file cookie
     "log_keyframes_count": "[INFO] {count} keyframes found",
     "log_keyframes_error": "[ERROR] Error during keyframes extraction: {error}",
     "log_keyframes_failed": "[warn] Unable to extract keyframes: {error}",
+    "log_keyframes_collapsed": "[WARN] Requested section is shorter than the keyframe interval (both bounds fell on {keyframe:.6f}s), widening the cut to {start:.6f}s → {end:.6f}s",
     "log_keyframes_selected": "[INFO] Selected keyframes: {start:.6f}s → {end:.6f}s",
     "log_keyframes_offset": "[INFO] Offset: start {start_offset:.1f}s, end {end_offset:.1f}s",
     "log_keyframes_fallback": "[WARN] Keyframes extraction failed, using exact timestamps",

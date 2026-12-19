@@ -71,6 +71,14 @@ def find_nearest_keyframes(
     """
     Find the nearest keyframes to the requested start and end times.
     Returns (nearest_start_keyframe, nearest_end_keyframe).
+
+    Both bounds snap to their nearest keyframe, which is what keyframe mode
+    advertises ("approximate cuts depending of the keyframes"). Snapping them
+    independently can land them on the *same* keyframe, though — any section
+    shorter than the keyframe interval can do it — and the resulting zero
+    duration makes ffmpeg write a file with no video in it rather than fail.
+    So the interval is widened to the next keyframe when that happens: an
+    approximate cut is what was promised, an empty file is not.
     """
     if not keyframes:
         return float(start_sec), float(end_sec)
@@ -92,6 +100,29 @@ def find_nearest_keyframes(
         if diff < min_end_diff:
             min_end_diff = diff
             end_kf = kf
+
+    # Both bounds on the same keyframe (or worse) leaves nothing to cut. Widen
+    # to the first keyframe past the start; failing that, keep the requested
+    # end, and if even that is behind the start keyframe the keyframe set
+    # cannot describe this request at all — hand back the exact timestamps,
+    # like the no-keyframes path above.
+    if end_kf <= start_kf:
+        collapsed_on = start_kf
+        later_keyframes = [kf for kf in keyframes if kf > start_kf]
+        if later_keyframes:
+            end_kf = min(later_keyframes)
+        elif end_sec > start_kf:
+            end_kf = float(end_sec)
+        else:
+            start_kf, end_kf = float(start_sec), float(end_sec)
+        push_log(
+            t(
+                "log_keyframes_collapsed",
+                keyframe=collapsed_on,
+                start=start_kf,
+                end=end_kf,
+            )
+        )
 
     push_log(t("log_keyframes_selected", start=start_kf, end=end_kf))
     push_log(
