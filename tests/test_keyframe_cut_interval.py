@@ -270,6 +270,10 @@ def test_widening_the_cut_is_announced():
         find_nearest_keyframes([0.0, 12.0, 24.0], 10, 13)
 
     logged = " ".join(str(call.args[0]) for call in push_log.call_args_list)
+    assert "widening" in logged.lower(), (
+        "the ordinary 'Selected keyframes' line already prints both numbers, so "
+        "the collapse has to be named for the user to know it happened"
+    )
     assert "12" in logged and "24" in logged
 
 
