@@ -34,6 +34,7 @@ from app.file_system_utils import (
     clean_all_tmp_folders,
     cleanup_tmp_files,
     move_final_to_destination,
+    safe_child_path,
 )
 from app.workspace import (
     parse_url as parse_url_info,
@@ -4082,7 +4083,7 @@ if submitted:
                 )
 
                 # Move to playlist destination with rendered title (saves disk space)
-                dest_file = playlist_dest / resolved_title
+                dest_file = safe_child_path(playlist_dest, resolved_title)
                 move_final_to_destination(final_tmp, dest_file, push_log)
 
                 # Update playlist status to mark video as completed

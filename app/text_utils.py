@@ -7,6 +7,7 @@ consistent, filesystem-safe filenames from video titles.
 
 import re
 import unicodedata
+from pathlib import PurePath
 
 # Windows reserved filenames (case-insensitive)
 _RESERVED = {
@@ -51,6 +52,50 @@ def _avoid_reserved_windows_name(s: str) -> str:
     if s.upper() in _RESERVED:
         return f"_{s}"
     return s
+
+
+# Both separator families: a Linux container writes to SMB shares, and local
+# runs can be on Windows, where `\` splits a path as surely as `/` does.
+_PATH_SEPARATORS_RE = re.compile(r"[\\/]")
+
+
+def _sanitize_placeholder(text: str | None, fallback: str) -> str:
+    """Make a raw placeholder value safe to put inside a single filename.
+
+    `{title}`, `{channel}` and `{id}` come from the remote side, `{ext}` from
+    the downloaded file. Unlike pretty() and slug(), a raw placeholder keeps
+    the value as written, except for what could move the file: path
+    separators become "-", control characters (NUL, newlines...) are
+    dropped, and a value made only of dots and spaces names nothing, so it
+    falls back like an empty one.
+    """
+    if text is None:
+        return fallback
+    s = "".join(ch for ch in str(text) if unicodedata.category(ch) != "Cc")
+    s = _PATH_SEPARATORS_RE.sub("-", s)
+    if not s.strip(". "):
+        return fallback
+    return s
+
+
+def is_contained_relative_path(name: str) -> bool:
+    """True when `name`, joined onto a folder, cannot leave that folder.
+
+    Refuses an empty name, a NUL byte, a rooted or drive-qualified path, a
+    name that is the folder itself ("." or "./"), and any ".." component,
+    whichever separator family spells it. A name with its own separators
+    that stays inside the folder ("Channel/Title.mkv") is accepted.
+    """
+    if not name or not name.strip() or "\x00" in name:
+        return False
+    if name[0] in "/\\":
+        return False
+    if ".." in _PATH_SEPARATORS_RE.split(name):
+        return False
+    path = PurePath(name)
+    if path.is_absolute() or path.anchor:
+        return False
+    return bool(path.parts)
 
 
 def slug(text: str, max_length: int = 120) -> str:
@@ -192,6 +237,11 @@ def render_title(
     - {pretty(channel)}: Prettified channel name
     - {slug(channel)}: Slugified channel name
 
+    The raw placeholders ({title}, {id}, {ext}, {channel}) are inserted as
+    received, except that "/" and "\\" become "-" and control characters are
+    dropped: a remote value can never add a directory to the name. A pattern
+    whose result would leave the playlist folder gets the fallback name.
+
     Args:
         pattern: Pattern string with placeholders
         i: Video index (1-based recommended)
@@ -212,13 +262,24 @@ def render_title(
         >>> render_title("{pretty(title)} - {channel}.{ext}", i=1, title="Test", video_id="abc", ext="mkv", channel="My Channel")
         'Test - My Channel.mkv'
     """
-    # Ensure safe defaults
-    safe_title = title if title else "Untitled"
-    safe_id = video_id if video_id else "unknown"
-    safe_ext = ext if ext else "mkv"
+    # pretty() and slug() clean their own input, so they get the value as it
+    # was received. Handing them a pre-cleaned one would rename files already
+    # on disk: they collapse a run such as "/:" into one dash only when they
+    # see it whole.
+    raw_title = title if title else "Untitled"
+    raw_channel = channel if channel else ""
+
+    # The raw placeholders go in as written, minus what could move the file.
+    safe_title = _sanitize_placeholder(raw_title, "Untitled")
+    safe_id = _sanitize_placeholder(video_id, "unknown")
+    safe_ext = _sanitize_placeholder(ext, "mkv")
+    safe_channel = _sanitize_placeholder(raw_channel, "")
     safe_i = i if i >= 0 else 0
     safe_total = total if total and total > 0 else max(safe_i, 1)
-    safe_channel = channel if channel else ""
+
+    # The name every pattern falls back to. Digits, pretty() output and a
+    # cleaned extension: it cannot leave the folder.
+    fallback = f"{idx(safe_i, safe_total)} - {pretty(raw_title)}.{safe_ext}"
 
     try:
         # Step 1: Replace custom placeholders that need special processing
@@ -227,28 +288,28 @@ def render_title(
 
         # Replace {slug(title)}
         if "{slug(title)}" in processed_pattern:
-            slugified_title = slug(safe_title)
+            slugified_title = slug(raw_title)
             processed_pattern = processed_pattern.replace(
                 "{slug(title)}", slugified_title
             )
 
         # Replace {pretty(title)}
         if "{pretty(title)}" in processed_pattern:
-            prettified_title = pretty(safe_title)
+            prettified_title = pretty(raw_title)
             processed_pattern = processed_pattern.replace(
                 "{pretty(title)}", prettified_title
             )
 
         # Replace {slug(channel)}
         if "{slug(channel)}" in processed_pattern:
-            slugified_channel = slug(safe_channel) if safe_channel else ""
+            slugified_channel = slug(raw_channel) if raw_channel else ""
             processed_pattern = processed_pattern.replace(
                 "{slug(channel)}", slugified_channel
             )
 
         # Replace {pretty(channel)}
         if "{pretty(channel)}" in processed_pattern:
-            prettified_channel = pretty(safe_channel) if safe_channel else ""
+            prettified_channel = pretty(raw_channel) if raw_channel else ""
             processed_pattern = processed_pattern.replace(
                 "{pretty(channel)}", prettified_channel
             )
@@ -267,14 +328,18 @@ def render_title(
             channel=safe_channel,
         )
 
-        return result
-
     except (KeyError, ValueError, IndexError):
         # Pattern is malformed, use safe fallback
         # Fallback pattern: "{idx} - {pretty(title)}.{ext}"
-        prettified_title = pretty(safe_title)
-        idx_str = idx(safe_i, safe_total)
-        return f"{idx_str} - {prettified_title}.{safe_ext}"
+        return fallback
+
+    # The pattern itself is typed by the operator, or by anyone who can reach
+    # the page, which has no login of its own: whatever it produced has to stay
+    # inside the playlist folder.
+    if not is_contained_relative_path(result):
+        return fallback
+
+    return result
 
 
 # Default pattern for playlist video titles

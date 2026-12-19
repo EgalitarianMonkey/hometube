@@ -378,6 +378,8 @@ Update your file cookies or try using **browser cookies** instead of file cookie
 • `{id}` - Video ID
 • `{ext}` - File extension (mkv, mp4...)
 
+A title, channel or ID never adds a folder: `/` and `\\` in it become `-`.
+
 Examples:
 • `{idx} - {pretty(title)}.{ext}` → `01 - Je Regarde Vos Vidéos.mkv`
 • `{pretty(title)} - {channel}.{ext}` → `My Video - Creator Name.mkv`""",
