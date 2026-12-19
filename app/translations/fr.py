@@ -376,18 +376,11 @@ Mets à jour le fichier de cookies où essaye l'option **cookies dans navigateur
 • `{id}` - ID de la vidéo
 • `{ext}` - Extension du fichier (mkv, mp4...)
 
+Un titre, une chaîne ou un ID n'ajoute jamais de dossier : `/` et `\\` y deviennent `-`.
+
 Exemples :
 • `{idx} - {pretty(title)}.{ext}` → `01 - Je Regarde Vos Vidéos.mkv`
-• `{pretty(title)} - {channel}.{ext}` → `Ma Vidéo - Nom Créateur.mkv`
-• `{idx}` - Index avec padding intelligent (01, 02... ou 001, 002... selon le total)
-• `{i}` ou `{i:04d}` - Index de la vidéo avec format personnalisé (commence à 1)
-• `{title}` - Titre original de la vidéo
-• `{pretty(title)}` - Titre formaté (Title Case avec espaces, garde les accents)
-• `{slug(title)}` - Titre slugifié (minuscules-tirets, sans accents)
-• `{id}` - ID de la vidéo
-• `{ext}` - Extension du fichier (mkv, mp4...)
-
-Exemple : `{idx} - {pretty(title)}.{ext}` → `01 - Je Regarde Vos Vidéos.mkv`""",
+• `{pretty(title)} - {channel}.{ext}` → `Ma Vidéo - Nom Créateur.mkv`""",
     # Synchronisation des playlists
     "playlist_sync_title": "Synchronisation de la Playlist",
     "playlist_sync_recent": "✅ Playlist synchronisée récemment",

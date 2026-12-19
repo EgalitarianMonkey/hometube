@@ -17,9 +17,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from app.config import get_settings
-from app.file_system_utils import sanitize_filename, ensure_dir
+from app.file_system_utils import sanitize_filename, ensure_dir, safe_child_path
 from app.logs_utils import safe_push_log
-from app.text_utils import render_title
+from app.text_utils import is_contained_relative_path, render_title
 from app.tmp_files import find_downloaded_video, VIDEO_EXTENSIONS
 from app.workspace import get_video_workspace
 
@@ -550,6 +550,15 @@ def sync_playlist(
         # Also check by resolved_title if metadata scan didn't find the video
         if not file_metadata:
             resolved_title = video_data.get("resolved_title")
+            # status.json is HomeTube's own file, but a version that did not
+            # yet keep rendered names inside the folder may have stored one
+            # that climbs out. Never adopt a file outside the playlist folder.
+            if resolved_title and not is_contained_relative_path(resolved_title):
+                safe_push_log(
+                    f"⚠️ Ignoring a stored file name outside the playlist folder: "
+                    f"{resolved_title!r}"
+                )
+                resolved_title = None
             if resolved_title and scan_dest_dir.exists():
                 resolved_path = scan_dest_dir / resolved_title
                 if resolved_path.exists():
@@ -582,7 +591,7 @@ def sync_playlist(
                 extension=old_path.suffix,
                 channel=playlist_channel,
             )
-            expected_path = dest_dir / expected_filename
+            expected_path = safe_child_path(dest_dir, expected_filename)
 
             # Check if rename is needed
             if old_path.name != expected_filename:
@@ -636,7 +645,7 @@ def sync_playlist(
                         extension=old_path.suffix,
                         channel=playlist_channel,
                     )
-                    expected_path = dest_dir / expected_filename
+                    expected_path = safe_child_path(dest_dir, expected_filename)
 
                     if old_path.name != expected_filename:
                         action = SyncAction(
@@ -996,7 +1005,7 @@ def apply_sync_plan(
                         # Fallback to old name if we can't compute new name
                         new_filename = action.old_path.name
 
-                    new_path = playlist_dest / new_filename
+                    new_path = safe_child_path(playlist_dest, new_filename)
 
                     # Handle case where target exists
                     if new_path.exists() and new_path != action.old_path:
@@ -1060,7 +1069,7 @@ def apply_sync_plan(
                         # Fallback to the file's current name
                         new_filename = action.old_path.name
 
-                    new_path = dest_dir / new_filename
+                    new_path = safe_child_path(dest_dir, new_filename)
 
                     # Copy (not move) from tmp to destination
                     # We keep the tmp file for resilience

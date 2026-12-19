@@ -11,6 +11,7 @@ from pathlib import Path
 
 import streamlit as st
 from app.constants import SUPPORTED_BROWSERS_SET
+from app.text_utils import is_contained_relative_path
 
 # === FILE NAMING AND SANITIZATION ===
 
@@ -153,6 +154,23 @@ def list_subdirs_recursive(root: Path, max_depth: int = 2) -> list[str]:
 def ensure_dir(path: Path) -> None:
     """Create directory and all parent directories if they don't exist"""
     path.mkdir(parents=True, exist_ok=True)
+
+
+def safe_child_path(base_dir: Path, name: str) -> Path:
+    """
+    Join a rendered or stored file name onto base_dir, refusing an escape.
+
+    Every playlist file name built from a pattern or read back from
+    status.json reaches the disk through this join. render_title() already
+    keeps its names inside the folder; this is the second layer, so that a
+    regression there raises instead of writing outside the library.
+
+    Raises:
+        ValueError: if `name` is empty, rooted, or climbs out with "..".
+    """
+    if not is_contained_relative_path(name):
+        raise ValueError(f"Refusing a file name that leaves {base_dir}: {name!r}")
+    return base_dir / name
 
 
 # === FILE OPERATIONS ===
