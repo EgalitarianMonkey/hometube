@@ -121,6 +121,33 @@ def test_no_keyframes_at_all_still_returns_the_exact_request():
     assert find_nearest_keyframes([], 10, 13) == (10.0, 13.0)
 
 
+# === THE REQUEST THAT WAS ALREADY EMPTY BEFORE IT GOT HERE ===
+
+
+def test_a_zero_length_request_is_left_exactly_as_it_was():
+    """`app/main.py` remaps the section onto the SponsorBlock-shortened video
+    before cutting, and a section SponsorBlock removed *entirely* arrives here
+    as `start == end` -- measured: a 05:00 -> 06:00 section under a sponsor span
+    covering it comes out of `calculate_sponsor_overlap()` as (290, 290).
+
+    Widening that would hand back neighbouring video the user never asked for,
+    so the repair deliberately does not fire. What HomeTube should do with a
+    section SponsorBlock swallowed is a product question, and not this
+    function's to answer.
+    """
+    assert find_nearest_keyframes([0.0, 120.0, 240.0, 360.0], 290, 290) == (
+        240.0,
+        240.0,
+    )
+
+
+def test_an_inverted_request_is_also_left_alone():
+    """Same reasoning, for the shape that should never reach here at all."""
+    start_kf, end_kf = find_nearest_keyframes([0.0, 10.0, 20.0], 18, 2)
+
+    assert (start_kf, end_kf) == (20.0, 0.0)
+
+
 # === THE DOCUMENTED BEHAVIOUR THE REPAIR MUST NOT TRADE AWAY ===
 
 

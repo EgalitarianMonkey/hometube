@@ -106,7 +106,14 @@ def find_nearest_keyframes(
     # end, and if even that is behind the start keyframe the keyframe set
     # cannot describe this request at all — hand back the exact timestamps,
     # like the no-keyframes path above.
-    if end_kf <= start_kf:
+    #
+    # Only when the request itself asked for something, though. A caller can
+    # hand us start == end: app/main.py remaps the section onto the
+    # SponsorBlock-shortened video first, and a section SponsorBlock removed
+    # entirely arrives here as a zero-length request ("0s of useful content" in
+    # the log above it). Widening *that* would hand back neighbouring video the
+    # user never asked for, so it is left alone and stays the caller's problem.
+    if end_kf <= start_kf and end_sec > start_sec:
         collapsed_on = start_kf
         later_keyframes = [kf for kf in keyframes if kf > start_kf]
         if later_keyframes:
