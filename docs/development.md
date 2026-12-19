@@ -243,6 +243,7 @@ pre-commit run --all-files
 **2. Pull Request Labeler** (`.github/workflows/pr-labeler.yml`):
 - Triggered on: Pull request opened, synchronised, reopened or edited
 - Labels the pull request from its branch name
+- Skips pull requests opened from a fork, whose token is read-only: label those by hand
 
 **3. Release** (`.github/workflows/release.yml`):
 - Triggered on: Version tags (v*)
