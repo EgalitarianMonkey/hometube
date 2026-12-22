@@ -906,7 +906,9 @@ def test_the_apk_harness_tells_prose_from_an_invocation():
     turn red the day someone rewords it.
     """
     stage = _final_stage_text()
-    assert APK_COMMAND.search(stage), "the Dockerfile's final stage runs no apk at all"
+    assert APK_COMMAND.search(
+        _without_comments(stage)
+    ), "the Dockerfile's final stage runs no apk at all"
 
     assert not APK_COMMAND.search(
         _without_comments("#    apk add --no-cache tini\n  # apk del .build-deps")
