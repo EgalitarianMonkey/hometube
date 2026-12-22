@@ -68,7 +68,19 @@ same reason the scan matches *assignments* (``NAME=`` and ``"NAME"``) rather
 than any occurrence of a name — the Dockerfile's comment names the dead variable
 deliberately.
 
-Three of the thirteen rules exist only to stop the other ten passing on nothing:
+Two rules are about the base image rather than about a document, and they pin an
+outage rather than a lie: on 2026-12-20 ``jauderho/yt-dlp`` purged ``apk-tools``
+from its own final layer, and because the ``FROM`` here is unpinned on purpose,
+HomeTube inherited it the moment it was published. Every ``apk`` line exited
+**127** with ``apk: not found``, and the image stopped building altogether —
+CI's ``docker-build`` with it, on ``main`` as much as on a pull request. The
+build hands the package manager back now, and the two rules hold the order (the
+restore before the first use) and the pair (``/sbin/apk`` is useless without the
+library it is linked against). This one was never silent, which makes it the
+odd member of the family above: it failed loudly, and only in a job nobody
+reads until a release needs it.
+
+Four of the seventeen rules exist only to stop the other thirteen passing on nothing:
 a ``CMD`` that was never found, a table parser that silently matched zero rows,
 a tag scan that found no image reference, or a ``docker exec`` parse that
 yielded no command would make every assertion above vacuously true. The third
@@ -173,6 +185,20 @@ DOCKER_EXEC_VALUE_FLAGS = frozenset(
 # provide is not in the published image.
 APK_ADD = re.compile(r"^\s*(?:RUN\s+)?apk\s+add\s+([^\n]*)$", re.MULTILINE)
 
+# `COPY --from=apktools /sbin/apk /sbin/apk` — the restore of the package
+# manager the base deletes from itself. The source path is what the rule reads,
+# not the stage name.
+COPY_FROM = re.compile(r"^\s*COPY\s+--from=(\S+)\s+(.+?)\s+(\S+)\s*$", re.MULTILINE)
+
+# An `apk` in command position: the start of a RUN, or after a shell separator
+# inside one. Position matters rather than occurrence, because the stage name
+# `apktools` and the path `/lib/apk/exec` both carry the three letters without
+# invoking anything.
+APK_COMMAND = re.compile(r"(?:^|&&|\|\||;)[ \t]*(?:RUN[ \t]+)?apk[ \t]+", re.MULTILINE)
+
+# A `FROM`, for scoping a rule to the stage that becomes the published image.
+FROM_LINE = re.compile(r"^\s*FROM\s+\S+", re.MULTILINE)
+
 # The login shell the Dockerfile gives its own user, and the entrypoint it
 # relies on: two absolute program paths the image is asserted to have.
 ADDUSER_SHELL = re.compile(r"^\s*adduser\b[^\n]*?-s\s+(/\S+)", re.MULTILINE)
@@ -225,6 +251,30 @@ TEMPLATE_TOKENS = {
 
 def _dockerfile_text():
     return DOCKERFILE.read_text(encoding="utf-8")
+
+
+def _final_stage_text():
+    """The Dockerfile from its last ``FROM`` on — the stage that is published.
+
+    An earlier stage may legitimately have a package manager of its own; only
+    the final one inherits the base's missing ``apk``.
+    """
+    text = _dockerfile_text()
+    starts = [match.start() for match in FROM_LINE.finditer(text)]
+    return text[starts[-1] :] if starts else text
+
+
+def _without_comments(text):
+    """``text`` with whole-line comments blanked, their newlines kept.
+
+    Blanking rather than dropping keeps every offset, so a rule can still
+    compare where two instructions sit relative to each other. The Dockerfile
+    talks about ``apk`` at length in prose, including the command that removed
+    it upstream, and none of that is an invocation.
+    """
+    return "\n".join(
+        "" if line.lstrip().startswith("#") else line for line in text.split("\n")
+    )
 
 
 def _parse_cmd_flags():
@@ -778,9 +828,97 @@ def test_every_container_path_the_documents_name_is_one_the_image_creates():
     )
 
 
+def test_the_image_never_assumes_the_base_provides_apk():
+    """The base deletes its own package manager; the build must hand it back.
+
+    ``jauderho/yt-dlp`` purges ``apk-tools`` from itself in its final layer
+    (``fffd8137``, 2026-12-20, *"Remove the package manager from final
+    images"*). The base here is unpinned on purpose, so HomeTube inherited that
+    the moment it was published: every ``apk`` line exited **127** with ``apk:
+    not found`` and the image stopped building altogether on 2026-12-21 —
+    CI's ``docker-build`` with it, on ``main`` as much as on a pull request.
+
+    So the restore has to come *before* the first use, and the rule is about
+    order rather than presence: a ``COPY --from`` of ``/sbin/apk`` that landed
+    after the first ``apk add`` would read as a fix and build no image.
+    """
+    stage = _without_comments(_final_stage_text())
+
+    restores = [
+        match.start()
+        for match in COPY_FROM.finditer(stage)
+        if "/sbin/apk" in match.group(2)
+    ]
+    uses = [match.start() for match in APK_COMMAND.finditer(stage)]
+
+    assert uses, (
+        "the published stage invokes apk nowhere, so this rule would pass on "
+        "nothing — if that is deliberate, the restore below is dead weight"
+    )
+    assert restores, (
+        "the published stage invokes apk but never copies /sbin/apk into "
+        "itself; the base has not shipped one since 2026-12-20, so the build "
+        "fails with `apk: not found` (exit 127)"
+    )
+    assert min(restores) < min(uses), (
+        "apk is used before it is restored: the first invocation sits at "
+        f"offset {min(uses)} of the final stage and the COPY at {min(restores)}"
+    )
+
+
+def test_the_restored_apk_comes_with_the_library_it_is_linked_against():
+    """``/sbin/apk`` alone is not a working apk.
+
+    It is dynamically linked against ``libapk``, which the base purges in the
+    same breath (``usr/lib/.wh.libapk.so.3.0.0`` in its final layer). Copying
+    only the binary gets one layer further and then fails on every invocation
+    with ``Error loading shared library libapk.so.3``, which is the same outage
+    wearing a different message — so the pair is the contract, not the binary.
+    """
+    stage = _without_comments(_final_stage_text())
+    sources = [match.group(2) for match in COPY_FROM.finditer(stage)]
+
+    assert any("libapk" in source for source in sources), (
+        "/sbin/apk is restored without libapk, so apk cannot load: copied " f"{sources}"
+    )
+
+
 # --------------------------------------------------------------------------- #
 # Rules that exist so the ones above cannot pass on nothing
 # --------------------------------------------------------------------------- #
+
+
+def test_the_apk_harness_tells_prose_from_an_invocation():
+    """The two rules above read code; the Dockerfile's prose is full of apk.
+
+    It quotes the upstream purge, names the package that collided, and explains
+    the ``--force-overwrite``, so a scan that counted occurrences rather than
+    command positions would find "uses" of apk in comments alone — and would
+    keep passing with every real invocation deleted. It must also not be fooled
+    the other way: ``/lib/apk/exec`` and the ``apktools`` stage name are not
+    invocations either.
+
+    The stripper is pinned on a constructed comment rather than on one of the
+    Dockerfile's own. None of its current comments happens to put ``apk`` in
+    command position, so asserting that one does would pin today's prose and
+    turn red the day someone rewords it.
+    """
+    stage = _final_stage_text()
+    assert APK_COMMAND.search(stage), "the Dockerfile's final stage runs no apk at all"
+    assert len(APK_COMMAND.findall(_without_comments(stage))) == len(
+        APK_COMMAND.findall(stage)
+    ), "a comment is being counted as an invocation of apk in the tree as it stands"
+
+    assert not APK_COMMAND.search(
+        _without_comments("#    apk add --no-cache tini\n  # apk del .build-deps")
+    ), "a commented-out invocation still counts, so the rules above read prose as code"
+
+    assert not APK_COMMAND.search(
+        "RUN mkdir -p /lib/apk/exec\nFROM alpine AS apktools"
+    ), (
+        "a path component and a stage name are being read as invocations, "
+        "which would let the order rule pass on a Dockerfile that never runs apk"
+    )
 
 
 def test_the_docker_exec_harness_reads_real_commands():

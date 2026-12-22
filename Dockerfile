@@ -1,8 +1,38 @@
+# The Alpine release the base image is built from. Used only to restore
+# apk-tools into it (see the COPY below); `apk` itself resolves packages from
+# the base's own /etc/apk/repositories, so this selects the apk *binary* and
+# not the package set.
+ARG ALPINE_BRANCH=3.25
+
+# Source of a working `apk`, because the base deletes its own (see below).
+FROM alpine:${ALPINE_BRANCH} AS apktools
+
 # Deliberately unpinned: refresh-ytdlp.yml rebuilds daily off this tag so a new
 # yt-dlp release reaches users without a manual bump. The trade-off is that the
-# base can change under us (it dropped a preinstalled pip and moved to Python
-# 3.14), so the install step below must not assume anything beyond python3.
+# base can change under us (it dropped a preinstalled pip, moved to Python 3.14,
+# and then deleted its package manager), so the install step below must not
+# assume anything beyond python3.
 FROM jauderho/yt-dlp:latest
+
+# Restore apk-tools. The base removes the package manager from itself as a
+# hardening step — jauderho/dockerfiles `fffd8137`, 2026-12-20 21:41, "Remove
+# the package manager from final images" — by purging `apk-tools` in its own
+# final layer. Nothing here changed: the base is unpinned on purpose (see the
+# FROM above), so HomeTube picked the change up the moment it was published and
+# every `apk` line below started exiting 127 with `apk: not found`. The image
+# stopped building entirely on 2026-12-21, CI's docker-build included.
+#
+# Only two files are actually gone. The base still carries /etc/apk/keys, an
+# /etc/apk/repositories pointing at the matching Alpine branch, and the whole
+# /lib/apk/db — so handing it back /sbin/apk and libapk is enough for the
+# installs below to resolve against the base's own database and repositories,
+# exactly as they did before. /lib/apk/exec is purged too and apk expects it.
+#
+# If a future base changes Alpine branch, bump ALPINE_BRANCH above; a mismatched
+# apk fails loudly at the first `apk add` rather than installing anything wrong.
+COPY --from=apktools /sbin/apk /sbin/apk
+COPY --from=apktools /usr/lib/libapk.so.* /usr/lib/
+RUN mkdir -p /lib/apk/exec && apk --version
 
 # Static labels (common to all builds)
 LABEL org.opencontainers.image.title="HomeTube" \
