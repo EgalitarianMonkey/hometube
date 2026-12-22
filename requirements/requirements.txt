@@ -66,7 +66,7 @@ python-dateutil==4.0.0
     # via pandas
 python-dotenv==1.2.4
     # via hometube (pyproject.toml)
-python-multipart==0.0.34
+python-multipart==0.0.36
     # via streamlit
 referencing==0.37.0
     # via
@@ -95,11 +95,11 @@ tzdata==2026.6
     # via
     #   pandas
     #   python-dateutil
-urllib3==2.8.0
+urllib3==2.8.1
     # via requests
-uvicorn==0.56.0
+uvicorn==0.58.0
     # via streamlit
-watchdog==7.1.0 ; sys_platform != 'darwin'
+watchdog==7.1.1 ; sys_platform != 'darwin'
     # via streamlit
 websockets==17.4
     # via streamlit
