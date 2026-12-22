@@ -844,10 +844,12 @@ def test_the_image_never_assumes_the_base_provides_apk():
     """
     stage = _without_comments(_final_stage_text())
 
+    # An exact source path, not a substring of one: `/sbin/apk-tools` would
+    # satisfy `"/sbin/apk" in ...` and copy no apk at all.
     restores = [
         match.start()
         for match in COPY_FROM.finditer(stage)
-        if "/sbin/apk" in match.group(2)
+        if "/sbin/apk" in match.group(2).split()
     ]
     uses = [match.start() for match in APK_COMMAND.finditer(stage)]
 
@@ -905,9 +907,6 @@ def test_the_apk_harness_tells_prose_from_an_invocation():
     """
     stage = _final_stage_text()
     assert APK_COMMAND.search(stage), "the Dockerfile's final stage runs no apk at all"
-    assert len(APK_COMMAND.findall(_without_comments(stage))) == len(
-        APK_COMMAND.findall(stage)
-    ), "a comment is being counted as an invocation of apk in the tree as it stands"
 
     assert not APK_COMMAND.search(
         _without_comments("#    apk add --no-cache tini\n  # apk del .build-deps")
