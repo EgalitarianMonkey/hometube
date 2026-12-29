@@ -13,14 +13,18 @@ from pathlib import Path
 from app.logs_utils import safe_push_log
 
 
-def find_subtitle_files_optimized(
+def find_subtitle_files_with_languages(
     base_output: str,
     tmp_video_dir: Path,
     subtitle_languages: list[str],
     is_cut: bool = False,
-) -> list[Path]:
+) -> list[tuple[str, Path]]:
     """
-    Find subtitle files using optimized search patterns.
+    Find subtitle files using optimized search patterns, paired with their language.
+
+    A requested language with no usable file is simply absent from the result, so a
+    caller must read the language from the pair and never from the position of the
+    file in the list.
 
     Args:
         base_output: Base filename for outputs
@@ -29,7 +33,7 @@ def find_subtitle_files_optimized(
         is_cut: Whether to look for cut subtitle files
 
     Returns:
-        List of found subtitle file paths
+        List of (language, subtitle_file_path) tuples, in the requested order
     """
     found_files = []
 
@@ -86,12 +90,40 @@ def find_subtitle_files_optimized(
                     safe_push_log(f"⚠️ Invalid subtitle file: {candidate.name}")
 
         if found_file:
-            found_files.append(found_file)
+            found_files.append((lang, found_file))
         else:
             safe_push_log(f"❌ No valid subtitle file found for language: {lang}")
             safe_push_log(f"   Searched patterns: {', '.join(patterns[:3])}...")
 
     return found_files
+
+
+def find_subtitle_files_optimized(
+    base_output: str,
+    tmp_video_dir: Path,
+    subtitle_languages: list[str],
+    is_cut: bool = False,
+) -> list[Path]:
+    """
+    Find subtitle files using optimized search patterns.
+
+    Args:
+        base_output: Base filename for outputs
+        tmp_video_dir: Directory containing subtitle files
+        subtitle_languages: List of language codes to find
+        is_cut: Whether to look for cut subtitle files
+
+    Returns:
+        List of found subtitle file paths. Languages with no usable file are
+        absent, so the position of a file carries no language information:
+        use find_subtitle_files_with_languages() when the language matters.
+    """
+    return [
+        subtitle_file
+        for _, subtitle_file in find_subtitle_files_with_languages(
+            base_output, tmp_video_dir, subtitle_languages, is_cut
+        )
+    ]
 
 
 def process_subtitles_for_cutting(
@@ -123,13 +155,14 @@ def process_subtitles_for_cutting(
     safe_push_log("   2. REBASE: Shift timestamps to start at 00:00")
     safe_push_log("   3. MUX: Cut video and add processed subtitles")
 
-    # Use optimized file finding
-    subtitle_files = find_subtitle_files_optimized(
+    # Use optimized file finding, keeping each file paired with its own language:
+    # a language whose file is missing is dropped from the list, so pairing by
+    # position would label every later file with the wrong language.
+    subtitle_files = find_subtitle_files_with_languages(
         base_output, tmp_video_dir, subtitle_languages, is_cut=False
     )
 
-    for i, srt_file in enumerate(subtitle_files):
-        lang = subtitle_languages[i] if i < len(subtitle_languages) else "unknown"
+    for lang, srt_file in subtitle_files:
         safe_push_log(f"📝 Processing subtitle file: {srt_file.name} ({lang})")
 
         # Process this subtitle file - use generic name for cut output
