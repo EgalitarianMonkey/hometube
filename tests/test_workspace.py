@@ -1,5 +1,9 @@
 """Tests for workspace module - centralized workspace management."""
 
+import os.path
+
+import pytest
+
 from app.workspace import (
     parse_url,
     get_video_workspace,
@@ -223,3 +227,61 @@ class TestLegacyCompatibility:
         result = extract_platform_and_id("youtube-shorts-abc123")
         # youtube-shorts gets normalized to youtube
         assert result == ("youtube", "abc123", "video")
+
+
+class TestAnIdCannotNameAFolderOutside:
+    """yt-dlp gives a page of any site the end of its URL as an id, percent-decoded.
+
+    A link ending in ``..%2F..%2F..%2Fx.html``, or an ordinary one redirecting to
+    it, therefore gave a playlist whose id was ``../../../x``. Pasting it created
+    that folder, and downloading put the videos in it.
+    """
+
+    HOSTILE = [
+        "../../../x",
+        "/tmp/x",
+        "a/../../../x",
+        "..",
+        ".",
+        "..\\..\\x",
+        "\\x",
+        "a\x00b",
+    ]
+
+    @pytest.mark.parametrize("workspace", [get_video_workspace, get_playlist_workspace])
+    @pytest.mark.parametrize("identifier", HOSTILE)
+    def test_it_gets_one_folder_of_its_own(self, tmp_path, workspace, identifier):
+        folder = workspace(tmp_path, "youtube", identifier)
+        siblings = workspace(tmp_path, "youtube", "dQw4w9WgXcQ").parent
+
+        assert os.path.dirname(os.path.normpath(folder)) == str(siblings)
+        # Found again next time, and shared with nothing else.
+        assert folder == workspace(tmp_path, "youtube", identifier)
+        assert folder != workspace(tmp_path, "youtube", identifier + "x")
+
+    @pytest.mark.parametrize(
+        "ensure", [ensure_video_workspace, ensure_playlist_workspace]
+    )
+    def test_creating_it_creates_nothing_outside(self, tmp_path, ensure):
+        base = tmp_path / "data" / "tmp"
+        ensure(base, "youtube", "../../../x")
+        assert [p.name for p in (tmp_path / "data").iterdir()] == ["tmp"]
+
+    @pytest.mark.parametrize(
+        "identifier",
+        [
+            "dQw4w9WgXcQ",
+            "-_leading-dash",
+            "PLrAXtmErZgOeiKm4sgNOknGvNjby9efdf",
+            "clip-1",
+            "wait...what",
+            "http://example.com/feed.xml",  # a feed's id is its whole address
+            "",
+        ],
+    )
+    def test_any_other_id_keeps_the_folder_it_had(self, tmp_path, identifier):
+        # The folder name is how an earlier download is found again.
+        videos = get_video_workspace(tmp_path, "youtube", identifier)
+        playlists = get_playlist_workspace(tmp_path, "youtube", identifier)
+        assert videos == tmp_path / "videos" / "youtube" / identifier
+        assert playlists == tmp_path / "playlists" / "youtube" / identifier
