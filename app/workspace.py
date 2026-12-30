@@ -34,6 +34,8 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
+from app.text_utils import is_contained_relative_path
+
 
 @dataclass
 class UrlInfo:
@@ -159,6 +161,20 @@ def parse_url(url: str) -> UrlInfo:
     return UrlInfo(platform="generic", id=url_hash, type="video")
 
 
+def _folder_for_id(identifier: str) -> str:
+    """
+    The folder name an id gets: the id itself, unless it would name another place.
+
+    For a page of any site, yt-dlp makes the id out of the end of the URL,
+    percent-decoded, so a link can turn it into "../../x" or "/x". Such an id is
+    hashed, as parse_url() does with a URL it does not recognise. Any other id is
+    returned unchanged: the folder name is how an earlier download is found again.
+    """
+    if not identifier or is_contained_relative_path(identifier):
+        return identifier
+    return hashlib.md5(identifier.encode("utf-8")).hexdigest()[:12]
+
+
 def get_video_workspace(tmp_base: Path, platform: str, video_id: str) -> Path:
     """
     Get the workspace path for a video.
@@ -174,7 +190,7 @@ def get_video_workspace(tmp_base: Path, platform: str, video_id: str) -> Path:
     Returns:
         Path to video workspace (e.g., tmp/videos/youtube/dQw4w9WgXcQ/)
     """
-    return tmp_base / "videos" / platform / video_id
+    return tmp_base / "videos" / platform / _folder_for_id(video_id)
 
 
 def get_playlist_workspace(tmp_base: Path, platform: str, playlist_id: str) -> Path:
@@ -192,7 +208,7 @@ def get_playlist_workspace(tmp_base: Path, platform: str, playlist_id: str) -> P
     Returns:
         Path to playlist workspace (e.g., tmp/playlists/youtube/PLxxxxx/)
     """
-    return tmp_base / "playlists" / platform / playlist_id
+    return tmp_base / "playlists" / platform / _folder_for_id(playlist_id)
 
 
 def get_workspace_from_url(tmp_base: Path, url: str) -> Path:
