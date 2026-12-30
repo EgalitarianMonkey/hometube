@@ -5,6 +5,7 @@ Provides centralized file and directory management functionality
 including cleanup operations, directory listing, and file operations.
 """
 
+import glob
 import re
 import shutil
 from pathlib import Path
@@ -335,6 +336,13 @@ def cleanup_tmp_files(
 
         _, tmp_dir = ensure_folders_exist()
 
+    # This name becomes a pattern to delete by. One that leaves the folder could
+    # match the library, so it is refused, and a wildcard in it stays a character.
+    if not is_contained_relative_path(base_filename):
+        safe_push_log(f"🚫 Cleanup refused, not a name in {tmp_dir}: {base_filename!r}")
+        return
+    base_pattern = glob.escape(base_filename)
+
     safe_push_log(f"🧹 Cleaning {cleanup_type} temporary files...")
 
     try:
@@ -343,7 +351,7 @@ def cleanup_tmp_files(
         if cleanup_type in ("all", "download"):
             # Download temporary files (include generic track/final files)
             patterns = [
-                f"{base_filename}.*",
+                f"{base_pattern}.*",
                 "*.part",
                 "*.ytdl",
                 "*.temp",
@@ -366,14 +374,14 @@ def cleanup_tmp_files(
         if cleanup_type in ("all", "subtitles"):
             # Subtitle files (.srt/.vtt) and .part files
             for ext in (".srt", ".vtt"):
-                for f in tmp_dir.glob(f"{base_filename}*{ext}"):
+                for f in tmp_dir.glob(f"{base_pattern}*{ext}"):
                     try:
                         f.unlink()
                         files_cleaned += 1
                     except Exception:
                         pass
             # Part files related to base_filename
-            for f in tmp_dir.glob(f"{base_filename}*.*.part"):
+            for f in tmp_dir.glob(f"{base_pattern}*.*.part"):
                 try:
                     f.unlink()
                     files_cleaned += 1
@@ -384,7 +392,7 @@ def cleanup_tmp_files(
             # Cutting intermediate files
             for suffix in ("-cut", "-cut-final"):
                 for ext in (".srt", ".vtt", ".mkv", ".mp4", ".webm"):
-                    for f in tmp_dir.glob(f"{base_filename}*{suffix}*{ext}"):
+                    for f in tmp_dir.glob(f"{base_pattern}*{suffix}*{ext}"):
                         try:
                             f.unlink()
                             files_cleaned += 1
