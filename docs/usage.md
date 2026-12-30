@@ -116,7 +116,7 @@ downloads/
 
 **Naming Options**:
 - Keep original video title
-- Custom filename with sanitization
+- Custom file name, kept as you type it. It can add a sub-folder (`Season 1/Episode 1`), but a name that would leave the destination folder (`../`, or a `/` at the start) is refused
 - Automatic duplicate handling
 
 ## 🔒 Authentication & Private Content

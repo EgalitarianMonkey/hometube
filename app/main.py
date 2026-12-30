@@ -129,7 +129,11 @@ from app.playlist_sync import (
     format_sync_plan_details,
     refresh_playlist_url_info,
 )
-from app.text_utils import render_title, DEFAULT_PLAYLIST_TITLE_PATTERN
+from app.text_utils import (
+    DEFAULT_PLAYLIST_TITLE_PATTERN,
+    is_contained_relative_path,
+    render_title,
+)
 
 # Configuration import (must be after translations for configure_language)
 from app.config import (
@@ -2243,6 +2247,18 @@ else:
         t("video_name"), value=default_filename or "", help=t("video_name_help")
     )
 
+# A video's name is kept as typed, so it can hold a path. One that would leave the
+# destination folder ("../x", "/x") is refused here, before anything below looks
+# for, writes or deletes a file with it. A playlist's name needs no check:
+# sanitize_filename() makes a single folder name of it.
+video_name_refused = (
+    not is_playlist_mode
+    and bool(filename.strip())
+    and not is_contained_relative_path(filename)
+)
+if video_name_refused:
+    st.error(t("error_video_name_outside_folder"))
+
 # === FOLDER SELECTION ===
 # Handle cancel action - reset to root folder
 if "folder_selection_reset" in st.session_state:
@@ -2358,7 +2374,9 @@ if video_subfolder == t("create_new_folder"):
                 potential_path = VIDEOS_FOLDER / sanitized_name
                 full_path_display = sanitized_name
             else:
-                potential_path = VIDEOS_FOLDER / parent_folder / sanitized_name
+                potential_path = (
+                    safe_child_path(VIDEOS_FOLDER, parent_folder) / sanitized_name
+                )
                 full_path_display = f"{parent_folder}/{sanitized_name}"
 
             if sanitized_name != new_folder_name.strip():
@@ -2383,7 +2401,10 @@ if video_subfolder == t("create_new_folder"):
                         new_folder_path = VIDEOS_FOLDER / sanitized_name
                         relative_path = sanitized_name
                     else:
-                        new_folder_path = VIDEOS_FOLDER / parent_folder / sanitized_name
+                        new_folder_path = (
+                            safe_child_path(VIDEOS_FOLDER, parent_folder)
+                            / sanitized_name
+                        )
                         relative_path = f"{parent_folder}/{sanitized_name}"
 
                     try:
@@ -2420,6 +2441,7 @@ if "new_folder_created" in st.session_state:
 if (
     filename
     and filename.strip()
+    and not video_name_refused
     and video_subfolder
     and video_subfolder != t("create_new_folder")
 ):
@@ -2427,7 +2449,7 @@ if (
     if video_subfolder == "/":
         check_dest_dir = VIDEOS_FOLDER
     else:
-        check_dest_dir = VIDEOS_FOLDER / video_subfolder
+        check_dest_dir = safe_child_path(VIDEOS_FOLDER, video_subfolder)
 
     if is_playlist_mode:
         # === PLAYLIST PROGRESS CALCULATION ===
@@ -2698,7 +2720,7 @@ if (
         # Check for existing files with all common video extensions
         existing_files = []
         for ext in [".mkv", ".mp4", ".webm", ".avi", ".mov"]:
-            potential_file = check_dest_dir / f"{filename}{ext}"
+            potential_file = safe_child_path(check_dest_dir, f"{filename}{ext}")
             if potential_file.exists():
                 existing_files.append(potential_file)
 
@@ -3791,6 +3813,11 @@ def run_cmd(cmd: list[str], progress=None, status=None, info=None) -> int:
 
 
 # === ACTION ===
+if submitted and video_name_refused:
+    # Said again here: the message under the field is a screen above the button.
+    status_placeholder.error(t("error_video_name_outside_folder"))
+    submitted = False
+
 if submitted:
     # new execution -> new button key (avoid Streamlit duplicates)
     st.session_state.run_seq += 1
@@ -3845,7 +3872,7 @@ if submitted:
     if video_subfolder == "/":
         dest_dir = VIDEOS_FOLDER
     else:
-        dest_dir = VIDEOS_FOLDER / video_subfolder
+        dest_dir = safe_child_path(VIDEOS_FOLDER, video_subfolder)
 
     # create dirs
     ensure_dir(VIDEOS_FOLDER)
@@ -4172,7 +4199,7 @@ if submitted:
         # Check all common video extensions
         existing_files = []
         for ext in [".mkv", ".mp4", ".webm", ".avi", ".mov"]:
-            potential_file = dest_dir / f"{filename}{ext}"
+            potential_file = safe_child_path(dest_dir, f"{filename}{ext}")
             if potential_file.exists():
                 existing_files.append(potential_file)
 
@@ -4232,7 +4259,11 @@ if submitted:
             clean_url, cookies_part, json_path=tmp_video_dir / "url_info.json"
         )
 
-    base_output = filename  # without extension
+    # Two names from here on, both without extension. `filename`, as typed, is only
+    # for the file in the library. In the workspace the name is also yt-dlp's output
+    # template and the pattern the cleanup deletes with, so the download goes there
+    # by a cleaned one, like a playlist video's.
+    base_output = sanitize_filename(filename)
 
     # Get requested format ID from chosen profiles (if user selected a specific format)
     requested_format_id = None
@@ -4255,7 +4286,7 @@ if submitted:
     push_log("  2️⃣  Rename to generic names (resilience & independence)")
     push_log("  3️⃣  Skip if generic files exist (resume support)")
     push_log("")
-    push_log(f"📝 Target filename: {base_output}")
+    push_log(f"📝 Target filename: {filename}")
     if requested_format_id:
         push_log(f"🎯 Requested format: {requested_format_id}")
 
@@ -4976,7 +5007,7 @@ if submitted:
     try:
         # Build final destination path with intended filename
         final_ext = final_source.suffix
-        final_destination = dest_dir / f"{base_output}{final_ext}"
+        final_destination = safe_child_path(dest_dir, f"{filename}{final_ext}")
 
         # Move file to destination (saves disk space by not duplicating)
         move_final_to_destination(final_source, final_destination, push_log)

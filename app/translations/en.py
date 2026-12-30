@@ -190,6 +190,7 @@ TRANSLATIONS = {
     # === ERROR MESSAGES ===
     "error_provide_url_filename": "Please provide the URL and filename.",
     "error_provide_url": "Please provide the video URL.",
+    "error_video_name_outside_folder": "🚫 This name would save the video outside the destination folder. Remove any `..` and any `/` at the start, or choose another destination folder.",
     "error_download_failed": "Download failed. See logs above.",
     "error_ffmpeg_cut_failed": "ffmpeg cutting failed. See logs.",
     "error_ffmpeg": "ffmpeg error: {error}",
